@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -31,6 +31,7 @@ import { Label } from "@/components/ui/label";
 import { DupAlert } from "@/components/DupAlert";
 import { StagingDrawer } from "@/components/StagingDrawer";
 import { DefectMatrix, type CellFilter } from "@/components/DefectMatrix";
+import { ClusterAlert } from "@/components/ClusterAlert";
 import { getPlatformClass, getSeverityClass } from "@/lib/display";
 import {
   Upload,
@@ -83,7 +84,9 @@ export function IssueAnalysisTab() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [cellFilter, setCellFilter] = useState<CellFilter | null>(null);
+  const [dismissVersion, setDismissVersion] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dismissedClusters = useRef<Set<string>>(new Set());
 
   const form = useForm<IssueFormValues>({
     resolver: zodResolver(issueSchema),
@@ -218,6 +221,36 @@ export function IssueAnalysisTab() {
   const filterLabel = cellFilter
     ? `${cellFilter.severity} — ${cellFilter.platform}`
     : null;
+
+  const SEVERITY_ORDER = ["Critical", "High", "Medium", "Low"];
+
+  const activeCluster = useMemo(() => {
+    void dismissVersion;
+    const freq = new Map<string, { platform: string; severity: string; count: number }>();
+    for (const item of queue) {
+      const key = `${item.platform}::${item.severity}`;
+      const entry = freq.get(key);
+      if (entry) {
+        entry.count += 1;
+      } else {
+        freq.set(key, { platform: item.platform, severity: item.severity, count: 1 });
+      }
+    }
+    const clusters = Array.from(freq.values()).filter(
+      (c) => c.count >= 3 && !dismissedClusters.current.has(`${c.platform}::${c.severity}`)
+    );
+    clusters.sort(
+      (a, b) =>
+        SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)
+    );
+    return clusters[0] ?? null;
+  }, [queue, dismissVersion]);
+
+  const handleDismissCluster = useCallback((platform: string, severity: string) => {
+    dismissedClusters.current.add(`${platform}::${severity}`);
+    setDismissVersion((v) => v + 1);
+    if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(30);
+  }, []);
 
   return (
     <>
@@ -515,6 +548,21 @@ export function IssueAnalysisTab() {
             </form>
           </Form>
         </div>
+
+        {/* ── Anomalous Incident Cluster Alert ── */}
+        {activeCluster && (
+          <ClusterAlert
+            platform={activeCluster.platform}
+            severity={activeCluster.severity}
+            count={activeCluster.count}
+            onIsolate={() =>
+              handleCellTap(activeCluster.platform, activeCluster.severity)
+            }
+            onDismiss={() =>
+              handleDismissCluster(activeCluster.platform, activeCluster.severity)
+            }
+          />
+        )}
 
         {/* ── Technical Defect Matrix ── */}
         <DefectMatrix

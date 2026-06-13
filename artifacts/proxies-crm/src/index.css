@@ -355,3 +355,18 @@
   0%, 100% { box-shadow: 0 0 0 0 hsl(217 91% 60% / 0.3); }
   50% { box-shadow: 0 0 0 8px hsl(217 91% 60% / 0); }
 }
+
+@keyframes cluster-slide-in {
+  from {
+    transform: translateY(-14px) scale(0.97);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(3px) scale(1.005);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
