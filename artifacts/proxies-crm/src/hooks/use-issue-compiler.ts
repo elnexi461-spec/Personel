@@ -239,6 +239,46 @@ export function useIssueCompiler() {
     URL.revokeObjectURL(objectUrl);
   }, []);
 
+  const exportHistoryCsv = useCallback(() => {
+    if (history.length === 0) return;
+
+    const header = CSV_COLUMNS.join(",");
+    const rows = history.map((r) =>
+      CSV_COLUMNS.map((col) => {
+        const val = r[col] ?? "";
+        return `"${String(val).replace(/"/g, '""')}"`;
+      }).join(",")
+    );
+
+    const csv = [header, ...rows].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const dateStr = new Date().toISOString().split("T")[0];
+    link.setAttribute("href", objectUrl);
+    link.setAttribute("download", `proxies-sx-history-${dateStr}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
+  }, [history]);
+
+  const exportHistoryJson = useCallback(() => {
+    if (history.length === 0) return;
+
+    const json = JSON.stringify(history, null, 2);
+    const blob = new Blob([json], { type: "application/json;charset=utf-8;" });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const dateStr = new Date().toISOString().split("T")[0];
+    link.setAttribute("href", objectUrl);
+    link.setAttribute("download", `proxies-sx-history-${dateStr}.json`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
+  }, [history]);
+
   return {
     queue,
     batchReports,
@@ -249,5 +289,7 @@ export function useIssueCompiler() {
     clearQueue,
     compileBatch,
     exportBatchCsv,
+    exportHistoryCsv,
+    exportHistoryJson,
   };
 }

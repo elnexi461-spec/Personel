@@ -64,6 +64,8 @@ export function IssueAnalysisTab() {
     clearQueue,
     compileBatch,
     exportBatchCsv,
+    exportHistoryCsv,
+    exportHistoryJson,
   } = useIssueCompiler();
 
   const { toast } = useToast();
@@ -629,25 +631,45 @@ export function IssueAnalysisTab() {
           {/* ── History Panel ── */}
           {history.length > 0 && (
             <div className="bg-card border border-border rounded-2xl overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setHistoryOpen((o) => !o)}
-                className="w-full flex items-center justify-between px-4 py-3 text-left active:bg-muted/20 transition-colors"
-                data-testid="button-toggle-history"
-              >
-                <span className="flex items-center gap-2 text-xs font-semibold text-foreground">
+              <div className="flex items-center justify-between px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen((o) => !o)}
+                  className="flex items-center gap-2 text-xs font-semibold text-foreground active:opacity-70 transition-opacity"
+                  data-testid="button-toggle-history"
+                >
                   <Clock className="h-3.5 w-3.5 text-muted-foreground" />
                   Report History
                   <span className="bg-muted text-muted-foreground text-[10px] font-mono px-1.5 py-0.5 rounded-full border border-border">
                     {history.length}
                   </span>
-                </span>
-                {historyOpen ? (
-                  <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                ) : (
-                  <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                )}
-              </button>
+                  {historyOpen ? (
+                    <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  )}
+                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={exportHistoryJson}
+                    className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1 active:scale-90 transition-transform duration-100 px-2 py-1 rounded-lg border border-border/50"
+                    title={`Download all ${history.length} records as JSON`}
+                    data-testid="button-export-history-json"
+                  >
+                    <Download className="h-3 w-3" /> JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportHistoryCsv}
+                    className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1 active:scale-90 transition-transform duration-100 px-2 py-1 rounded-lg border border-border/50"
+                    title={`Download all ${history.length} records as CSV`}
+                    data-testid="button-export-history-csv"
+                  >
+                    <Download className="h-3 w-3" /> CSV
+                  </button>
+                </div>
+              </div>
 
               {historyOpen && (
                 <div
