@@ -22,6 +22,8 @@ interface StagingDrawerProps {
   totalCount: number;
   filterLabel?: string | null;
   onClearFilter?: () => void;
+  diagnostic?: string | null;
+  onAppendBriefing?: (() => void) | null;
   batchReports: CompiledReport[] | null;
   onRemove: (id: string) => void;
   onClear: () => void;
@@ -36,6 +38,8 @@ export function StagingDrawer({
   totalCount,
   filterLabel,
   onClearFilter,
+  diagnostic,
+  onAppendBriefing,
   batchReports,
   onRemove,
   onClear,
@@ -99,6 +103,29 @@ export function StagingDrawer({
             >
               Show All
             </button>
+          </div>
+        )}
+
+        {/* Diagnostic block (shown when drawer is filtered to a cluster) */}
+        {filterLabel && diagnostic && (
+          <div className="mx-4 mb-2 shrink-0 rounded-lg border border-amber-500/25 bg-amber-950/30 backdrop-blur-sm px-3 py-2">
+            <p
+              className="text-[10px] font-mono text-amber-200/80 leading-[1.6] break-words"
+              data-testid="drawer-diagnostic-text"
+            >
+              {diagnostic}
+            </p>
+            {onAppendBriefing && (
+              <button
+                type="button"
+                onClick={onAppendBriefing}
+                className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-amber-500 hover:text-amber-300 active:scale-95 transition-all duration-100"
+                data-testid="drawer-append-briefing"
+              >
+                <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                Append to Briefing
+              </button>
+            )}
           </div>
         )}
 

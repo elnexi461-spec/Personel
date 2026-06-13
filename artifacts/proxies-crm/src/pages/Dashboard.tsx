@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Cpu, Bot, Shield, Wifi } from "lucide-react";
 import { IssueAnalysisTab } from "@/components/IssueAnalysisTab";
 import { GatewaySettingsTab } from "@/components/GatewaySettingsTab";
+import { DiagnosticsProvider } from "@/contexts/diagnostics-context";
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState(0);
@@ -17,6 +18,7 @@ export default function Dashboard() {
   const ss = time.getUTCSeconds().toString().padStart(2, "0");
 
   return (
+    <DiagnosticsProvider>
     <div className="h-screen overflow-hidden bg-background text-foreground flex flex-col select-none">
       {/* ── Compact Header ── */}
       <header className="h-12 shrink-0 border-b border-border/60 bg-card/80 backdrop-blur-md px-4 flex items-center justify-between z-10">
@@ -126,5 +128,6 @@ export default function Dashboard() {
         </div>
       </nav>
     </div>
+    </DiagnosticsProvider>
   );
 }

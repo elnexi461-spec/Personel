@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useLocalConfig } from "@/hooks/use-local-config";
 import { useToast } from "@/hooks/use-toast";
+import { useDiagnostics } from "@/contexts/diagnostics-context";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -121,6 +122,7 @@ function compileTelegramBriefing(records: OutreachRecord[]): string {
 export function GatewaySettingsTab() {
   const { config, isLoaded, saveConfig, clearConfig } = useLocalConfig();
   const { toast } = useToast();
+  const { pendingDiagnostics, clearDiagnostics } = useDiagnostics();
 
   const [endpoint, setEndpoint] = useState("");
   const [token, setToken] = useState("");
@@ -165,8 +167,20 @@ export function GatewaySettingsTab() {
   useEffect(() => {
     if (processingDone && outreachLines.length > 0) {
       const records = parseOutreachLines(outreachLines);
-      const briefing = compileTelegramBriefing(records);
-      setTelegramBriefing(briefing.length > 0 ? briefing : null);
+      const base = compileTelegramBriefing(records);
+      let final = base;
+      if (pendingDiagnostics.length > 0) {
+        const divider = "─".repeat(36);
+        const diagnosticBlock = [
+          `🔬 *DIAGNOSTIC INTEL (${pendingDiagnostics.length} alert${pendingDiagnostics.length > 1 ? "s" : ""})*`,
+          ...pendingDiagnostics.map((d) => `• ${d}`),
+          divider,
+          ``,
+        ].join("\n");
+        final = `${diagnosticBlock}${base}`;
+        clearDiagnostics();
+      }
+      setTelegramBriefing(final.length > 0 ? final : null);
       // Smooth-scroll to the briefing panel after the animation delay
       setTimeout(() => {
         briefingRef.current?.scrollIntoView({
@@ -177,7 +191,7 @@ export function GatewaySettingsTab() {
     } else if (!processingDone) {
       setTelegramBriefing(null);
     }
-  }, [processingDone, outreachLines]);
+  }, [processingDone, outreachLines, pendingDiagnostics, clearDiagnostics]);
 
   const handleSave = () => {
     saveConfig({ endpoint, token, kbFilename, kbContent, kbSize });

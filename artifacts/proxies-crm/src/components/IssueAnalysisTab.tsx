@@ -32,6 +32,8 @@ import { DupAlert } from "@/components/DupAlert";
 import { StagingDrawer } from "@/components/StagingDrawer";
 import { DefectMatrix, type CellFilter } from "@/components/DefectMatrix";
 import { ClusterAlert } from "@/components/ClusterAlert";
+import { runDiagnostic } from "@/lib/diagnostic-engine";
+import { useDiagnostics } from "@/contexts/diagnostics-context";
 import { getPlatformClass, getSeverityClass } from "@/lib/display";
 import {
   Upload,
@@ -252,6 +254,24 @@ export function IssueAnalysisTab() {
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(30);
   }, []);
 
+  const { appendDiagnostic } = useDiagnostics();
+
+  const activeDiagnostic = useMemo((): string | null => {
+    if (!activeCluster) return null;
+    const clusterItems = queue.filter(
+      (i) =>
+        i.platform === activeCluster.platform &&
+        i.severity === activeCluster.severity
+    );
+    if (clusterItems.length === 0) return null;
+    return runDiagnostic(clusterItems, activeCluster.platform, activeCluster.severity)
+      .formatted;
+  }, [activeCluster, queue]);
+
+  const handleAppendBriefing = useCallback(() => {
+    if (activeDiagnostic) appendDiagnostic(activeDiagnostic);
+  }, [activeDiagnostic, appendDiagnostic]);
+
   return (
     <>
       <DupAlert message={dupMessage} onDismiss={dismissDup} />
@@ -263,6 +283,8 @@ export function IssueAnalysisTab() {
         totalCount={queue.length}
         filterLabel={filterLabel}
         onClearFilter={() => setCellFilter(null)}
+        diagnostic={activeDiagnostic}
+        onAppendBriefing={activeDiagnostic ? handleAppendBriefing : null}
         batchReports={batchReports}
         onRemove={removeFromQueue}
         onClear={clearQueue}
@@ -555,9 +577,11 @@ export function IssueAnalysisTab() {
             platform={activeCluster.platform}
             severity={activeCluster.severity}
             count={activeCluster.count}
+            diagnostic={activeDiagnostic}
             onIsolate={() =>
               handleCellTap(activeCluster.platform, activeCluster.severity)
             }
+            onAppendBriefing={activeDiagnostic ? handleAppendBriefing : null}
             onDismiss={() =>
               handleDismissCluster(activeCluster.platform, activeCluster.severity)
             }
