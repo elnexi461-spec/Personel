@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { DupAlert } from "@/components/DupAlert";
 import { StagingDrawer } from "@/components/StagingDrawer";
+import { DefectMatrix, type CellFilter } from "@/components/DefectMatrix";
 import { getPlatformClass, getSeverityClass } from "@/lib/display";
 import {
   Upload,
@@ -81,6 +82,7 @@ export function IssueAnalysisTab() {
   const [detectedPlatform, setDetectedPlatform] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [cellFilter, setCellFilter] = useState<CellFilter | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const form = useForm<IssueFormValues>({
@@ -142,6 +144,11 @@ export function IssueAnalysisTab() {
 
   const dismissDup = useCallback(() => setDupMessage(null), []);
 
+  const handleCellTap = useCallback((platform: string, severity: string) => {
+    setCellFilter({ platform, severity });
+    setDrawerOpen(true);
+  }, []);
+
   const onAddToQueue = useCallback(
     (data: IssueFormValues) => {
       const dup = checkDuplicate(data.sourceUrl, screenshotHash);
@@ -200,6 +207,18 @@ export function IssueAnalysisTab() {
       .catch(() => toast({ variant: "destructive", title: "Copy failed" }));
   }, [batchReports, toast]);
 
+  const displayQueue = cellFilter
+    ? queue.filter(
+        (i) =>
+          i.platform === cellFilter.platform &&
+          i.severity === cellFilter.severity
+      )
+    : queue;
+
+  const filterLabel = cellFilter
+    ? `${cellFilter.severity} — ${cellFilter.platform}`
+    : null;
+
   return (
     <>
       <DupAlert message={dupMessage} onDismiss={dismissDup} />
@@ -207,7 +226,10 @@ export function IssueAnalysisTab() {
       <StagingDrawer
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        queue={queue}
+        queue={displayQueue}
+        totalCount={queue.length}
+        filterLabel={filterLabel}
+        onClearFilter={() => setCellFilter(null)}
         batchReports={batchReports}
         onRemove={removeFromQueue}
         onClear={clearQueue}
@@ -494,12 +516,19 @@ export function IssueAnalysisTab() {
           </Form>
         </div>
 
+        {/* ── Technical Defect Matrix ── */}
+        <DefectMatrix
+          queue={queue}
+          activeCell={cellFilter}
+          onCellTap={handleCellTap}
+        />
+
         {/* ── View Queue Bar (sticky above bottom nav) ── */}
         {queue.length > 0 && (
           <div className="sticky bottom-20 -mx-0">
             <button
               type="button"
-              onClick={() => setDrawerOpen(true)}
+              onClick={() => { setCellFilter(null); setDrawerOpen(true); }}
               className="w-full h-12 rounded-xl bg-primary text-primary-foreground font-semibold text-sm flex items-center justify-between px-4 active:scale-[0.98] transition-transform duration-100 shadow-xl shadow-primary/20"
               style={{ animation: "pulse-glow 2.5s ease-in-out infinite" }}
               data-testid="button-view-queue"

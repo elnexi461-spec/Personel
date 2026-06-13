@@ -19,6 +19,9 @@ interface StagingDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   queue: StagedIssue[];
+  totalCount: number;
+  filterLabel?: string | null;
+  onClearFilter?: () => void;
   batchReports: CompiledReport[] | null;
   onRemove: (id: string) => void;
   onClear: () => void;
@@ -30,6 +33,9 @@ export function StagingDrawer({
   isOpen,
   onClose,
   queue,
+  totalCount,
+  filterLabel,
+  onClearFilter,
   batchReports,
   onRemove,
   onClear,
@@ -77,6 +83,24 @@ export function StagingDrawer({
         <div className="flex justify-center pt-3 pb-2 shrink-0">
           <div className="w-10 h-1 rounded-full bg-slate-600" />
         </div>
+
+        {/* Active filter banner */}
+        {filterLabel && (
+          <div className="mx-4 mb-2 shrink-0 flex items-center justify-between bg-cyan-500/8 border border-cyan-500/20 rounded-xl px-3 py-2">
+            <span className="text-[10px] font-mono text-cyan-300 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+              Filtered: <strong>{filterLabel}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={onClearFilter}
+              className="text-[10px] text-cyan-500/60 hover:text-cyan-300 transition-colors active:scale-90 duration-100 font-medium"
+              data-testid="drawer-clear-filter"
+            >
+              Show All
+            </button>
+          </div>
+        )}
 
         {/* Header */}
         <div className="flex items-center justify-between px-5 pb-3 shrink-0 border-b border-slate-800">
@@ -227,7 +251,7 @@ export function StagingDrawer({
         <div className="px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] border-t border-slate-800 shrink-0">
           <Button
             className="w-full h-12 rounded-xl text-sm font-semibold active:scale-[0.98] transition-transform duration-100"
-            disabled={queue.length === 0}
+            disabled={totalCount === 0}
             onClick={onCompile}
             data-testid="drawer-compile-batch"
           >
