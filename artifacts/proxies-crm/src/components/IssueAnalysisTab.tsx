@@ -10,6 +10,7 @@ import { DefectMatrix, type CellFilter } from "@/components/DefectMatrix";
 import { ClusterAlert } from "@/components/ClusterAlert";
 import { DupAlert } from "@/components/DupAlert";
 import { StagingDrawer } from "@/components/StagingDrawer";
+import { StorageScanner } from "@/components/StorageScanner";
 import { runDiagnostic } from "@/lib/diagnostic-engine";
 import { useDiagnostics } from "@/contexts/diagnostics-context";
 import { getPlatformClass, getSeverityClass } from "@/lib/display";
@@ -70,6 +71,7 @@ export function IssueAnalysisTab() {
     exportHistoryJson,
     clearHistory,
     deleteHistoryRecord,
+    importFromJson,
   } = useIssueCompiler();
 
   const { toast } = useToast();
@@ -99,6 +101,7 @@ export function IssueAnalysisTab() {
   const [dismissVersion, setDismissVersion] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importJsonRef = useRef<HTMLInputElement>(null);
   const dismissedClusters = useRef<Set<string>>(new Set());
 
   // ── trigger Vision AI whenever both file + URL are ready ──
@@ -272,6 +275,29 @@ export function IssueAnalysisTab() {
     setDismissVersion((v) => v + 1);
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(30);
   }, []);
+
+  const handleImportJson = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed: unknown = JSON.parse(e.target?.result as string);
+          if (!Array.isArray(parsed)) throw new Error("Not an array");
+          const records = parsed as import("@/hooks/use-issue-compiler").CompiledReport[];
+          importFromJson(records);
+          toast({
+            title: `Imported ${records.length} record${records.length !== 1 ? "s" : ""}`,
+            description: "Records merged into history.",
+          });
+        } catch {
+          toast({ variant: "destructive", title: "Import failed", description: "Invalid JSON format." });
+        }
+        if (importJsonRef.current) importJsonRef.current.value = "";
+      };
+      reader.readAsText(file);
+    },
+    [importFromJson, toast]
+  );
 
   const { appendDiagnostic } = useDiagnostics();
 
@@ -669,6 +695,27 @@ export function IssueAnalysisTab() {
                   )}
                 </button>
                 <div className="flex items-center gap-1.5">
+                  {/* Hidden JSON import input */}
+                  <input
+                    ref={importJsonRef}
+                    type="file"
+                    accept="application/json,.json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleImportJson(file);
+                    }}
+                    data-testid="input-import-json"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => importJsonRef.current?.click()}
+                    className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1 active:scale-90 transition-transform duration-100 px-2 py-1 rounded-lg border border-border/50"
+                    title="Import records from a JSON file"
+                    data-testid="button-import-json"
+                  >
+                    <Upload className="h-3 w-3" /> Import
+                  </button>
                   <button
                     type="button"
                     onClick={exportHistoryJson}
@@ -813,6 +860,17 @@ export function IssueAnalysisTab() {
             </div>
           )}
         </div>
+
+        {/* ── Storage Scanner ── */}
+        <StorageScanner
+          onLoad={(records, count) => {
+            importFromJson(records);
+            toast({
+              title: `Loaded ${count} record${count !== 1 ? "s" : ""}`,
+              description: "Records merged into Report History.",
+            });
+          }}
+        />
       </div>
     </>
   );

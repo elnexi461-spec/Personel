@@ -301,6 +301,20 @@ export function useIssueCompiler() {
     });
   }, []);
 
+  const importFromJson = useCallback((incoming: CompiledReport[]) => {
+    setHistory((prev) => {
+      const existingIds = new Set(prev.map((r) => r.reportId));
+      const newRecords = incoming.filter((r) => r.reportId && !existingIds.has(r.reportId));
+      const merged = [...prev, ...newRecords];
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(merged));
+      } catch {
+        // ignore
+      }
+      return merged;
+    });
+  }, []);
+
   return {
     queue,
     batchReports,
@@ -315,5 +329,6 @@ export function useIssueCompiler() {
     exportHistoryJson,
     clearHistory,
     deleteHistoryRecord,
+    importFromJson,
   };
 }
