@@ -28,6 +28,7 @@ import {
   Clock,
   Cpu,
   Zap,
+  Trash2,
 } from "lucide-react";
 
 const BASE_URL = import.meta.env.BASE_URL as string;
@@ -66,6 +67,7 @@ export function IssueAnalysisTab() {
     exportBatchCsv,
     exportHistoryCsv,
     exportHistoryJson,
+    clearHistory,
   } = useIssueCompiler();
 
   const { toast } = useToast();
@@ -89,6 +91,7 @@ export function IssueAnalysisTab() {
   const [dupMessage, setDupMessage] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [clearHistoryConfirm, setClearHistoryConfirm] = useState(false);
   const [cellFilter, setCellFilter] = useState<CellFilter | null>(null);
   const [dismissVersion, setDismissVersion] = useState(0);
 
@@ -668,6 +671,43 @@ export function IssueAnalysisTab() {
                   >
                     <Download className="h-3 w-3" /> CSV
                   </button>
+
+                  {/* ── Clear History (two-step confirm) ── */}
+                  {clearHistoryConfirm ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearHistory();
+                          setClearHistoryConfirm(false);
+                          setHistoryOpen(false);
+                          toast({ title: "History cleared", description: "All report records have been deleted." });
+                        }}
+                        className="text-[10px] text-destructive hover:text-destructive/80 flex items-center gap-1 active:scale-90 transition-transform duration-100 px-2 py-1 rounded-lg border border-destructive/40 bg-destructive/10"
+                        data-testid="button-confirm-clear-history"
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setClearHistoryConfirm(false)}
+                        className="text-[10px] text-muted-foreground hover:text-foreground active:scale-90 transition-transform duration-100 px-2 py-1 rounded-lg border border-border/50"
+                        data-testid="button-cancel-clear-history"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setClearHistoryConfirm(true)}
+                      className="text-[10px] text-muted-foreground hover:text-destructive flex items-center gap-1 active:scale-90 transition-transform duration-100 px-2 py-1 rounded-lg border border-border/50"
+                      title="Clear all history"
+                      data-testid="button-clear-history"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  )}
                 </div>
               </div>
 

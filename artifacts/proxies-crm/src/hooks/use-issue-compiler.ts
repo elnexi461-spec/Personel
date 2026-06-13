@@ -279,6 +279,16 @@ export function useIssueCompiler() {
     URL.revokeObjectURL(objectUrl);
   }, [history]);
 
+  const clearHistory = useCallback(() => {
+    setHistory([]);
+    setBatchReports(null);
+    try {
+      localStorage.removeItem(HISTORY_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   return {
     queue,
     batchReports,
@@ -291,5 +301,6 @@ export function useIssueCompiler() {
     exportBatchCsv,
     exportHistoryCsv,
     exportHistoryJson,
+    clearHistory,
   };
 }
