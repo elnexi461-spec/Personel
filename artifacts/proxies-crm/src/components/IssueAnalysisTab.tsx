@@ -69,6 +69,7 @@ export function IssueAnalysisTab() {
     exportHistoryCsv,
     exportHistoryJson,
     clearHistory,
+    deleteHistoryRecord,
   } = useIssueCompiler();
 
   const { toast } = useToast();
@@ -769,21 +770,32 @@ export function IssueAnalysisTab() {
                   {filteredHistory.map((r: CompiledReport) => (
                     <div
                       key={r.reportId}
-                      className="px-4 py-3 space-y-1.5"
+                      className="px-4 py-3 space-y-1.5 group relative"
                       data-testid={`history-row-${r.reportId}`}
                     >
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-semibold text-foreground">{r.clientRef}</span>
-                        <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded-md border font-mono ${getPlatformClass(r.platform)}`}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+                          <span className="text-xs font-semibold text-foreground">{r.clientRef}</span>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded-md border font-mono ${getPlatformClass(r.platform)}`}
+                          >
+                            {r.platform}
+                          </span>
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded-md border ${getSeverityClass(r.severity)}`}
+                          >
+                            {r.severity}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => deleteHistoryRecord(r.reportId)}
+                          className="shrink-0 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive active:scale-90 transition-all duration-100 p-0.5 rounded"
+                          title="Delete this record"
+                          data-testid={`button-delete-record-${r.reportId}`}
                         >
-                          {r.platform}
-                        </span>
-                        <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded-md border ${getSeverityClass(r.severity)}`}
-                        >
-                          {r.severity}
-                        </span>
+                          <X className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                       <p
                         className="text-[11px] text-muted-foreground font-mono truncate"

@@ -289,6 +289,18 @@ export function useIssueCompiler() {
     }
   }, []);
 
+  const deleteHistoryRecord = useCallback((reportId: string) => {
+    setHistory((prev) => {
+      const updated = prev.filter((r) => r.reportId !== reportId);
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore
+      }
+      return updated;
+    });
+  }, []);
+
   return {
     queue,
     batchReports,
@@ -302,5 +314,6 @@ export function useIssueCompiler() {
     exportHistoryCsv,
     exportHistoryJson,
     clearHistory,
+    deleteHistoryRecord,
   };
 }
