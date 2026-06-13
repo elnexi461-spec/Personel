@@ -28,71 +28,41 @@ import {
 } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
+import { DupAlert } from "@/components/DupAlert";
+import { StagingDrawer } from "@/components/StagingDrawer";
+import { getPlatformClass, getSeverityClass } from "@/lib/display";
 import {
   Upload,
-  Copy,
-  Download,
   Plus,
   Layers,
-  Trash2,
   X,
-  AlertTriangle,
-  CheckCircle,
   Fingerprint,
   Loader2,
   Globe,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  CheckCircle,
+  Clock,
 } from "lucide-react";
 
 const issueSchema = z.object({
-  clientRef: z.string().min(1, "Client Reference is required"),
-  sourceUrl: z
-    .string()
-    .min(1, "Source URL is required")
-    .url("Must be a valid URL"),
-  category: z.string().min(1, "Category is required"),
-  severity: z.string().min(1, "Severity is required"),
-  description: z.string().min(10, "Description needs at least 10 characters"),
+  clientRef: z.string().min(1, "Required"),
+  sourceUrl: z.string().min(1, "Required").url("Must be a valid URL"),
+  category: z.string().min(1, "Required"),
+  severity: z.string().min(1, "Required"),
+  description: z.string().min(10, "At least 10 characters"),
   technicalNotes: z.string().optional(),
 });
 
 type IssueFormValues = z.infer<typeof issueSchema>;
 
-const PLATFORM_BADGE_CLASSES: Record<string, string> = {
-  "Twitter / X":
-    "bg-sky-500/10 text-sky-400 border-sky-500/20",
-  Reddit: "bg-orange-500/10 text-orange-400 border-orange-500/20",
-  Facebook: "bg-blue-600/10 text-blue-400 border-blue-600/20",
-  BlackHatWorld: "bg-red-500/10 text-red-400 border-red-500/20",
-  "Hacker News": "bg-orange-600/10 text-orange-500 border-orange-600/20",
-  Discord: "bg-violet-500/10 text-violet-400 border-violet-500/20",
-  Telegram: "bg-cyan-500/10 text-cyan-400 border-cyan-500/20",
-  LinkedIn: "bg-blue-500/10 text-blue-500 border-blue-500/20",
-  GitHub: "bg-zinc-400/10 text-zinc-400 border-zinc-400/20",
-  YouTube: "bg-red-600/10 text-red-500 border-red-600/20",
-  Instagram: "bg-pink-500/10 text-pink-400 border-pink-500/20",
-  "Warrior Forum": "bg-yellow-600/10 text-yellow-400 border-yellow-600/20",
-  AffiliateFix: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
-};
-
-function getPlatformClass(platform: string): string {
-  return (
-    PLATFORM_BADGE_CLASSES[platform] ??
-    "bg-muted/30 text-muted-foreground border-border"
-  );
-}
-
-const SEVERITY_CLASSES: Record<string, string> = {
-  Critical: "bg-red-500/10 text-red-400 border-red-500/20",
-  High: "bg-orange-500/10 text-orange-400 border-orange-500/20",
-  Medium: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
-  Low: "bg-green-500/10 text-green-400 border-green-500/20",
-};
-
 export function IssueAnalysisTab() {
   const {
     queue,
     batchReports,
+    history,
     checkDuplicate,
     addToQueue,
     removeFromQueue,
@@ -107,8 +77,10 @@ export function IssueAnalysisTab() {
   const [preview, setPreview] = useState<string | null>(null);
   const [screenshotHash, setScreenshotHash] = useState<string | null>(null);
   const [isHashing, setIsHashing] = useState(false);
-  const [dupWarning, setDupWarning] = useState<string | null>(null);
+  const [dupMessage, setDupMessage] = useState<string | null>(null);
   const [detectedPlatform, setDetectedPlatform] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const form = useForm<IssueFormValues>({
@@ -123,31 +95,25 @@ export function IssueAnalysisTab() {
     },
   });
 
-  const handleUrlChange = useCallback(
-    (url: string) => {
-      if (url.length > 8) {
-        try {
-          setDetectedPlatform(detectPlatform(url));
-        } catch {
-          setDetectedPlatform(null);
-        }
-      } else {
+  const handleUrlChange = useCallback((url: string) => {
+    if (url.length > 8) {
+      try {
+        setDetectedPlatform(detectPlatform(url));
+      } catch {
         setDetectedPlatform(null);
       }
-      setDupWarning(null);
-    },
-    []
-  );
+    } else {
+      setDetectedPlatform(null);
+    }
+  }, []);
 
   const handleFileChange = useCallback(async (file: File) => {
     setScreenshot(file);
     setIsHashing(true);
     setScreenshotHash(null);
-
     const reader = new FileReader();
     reader.onload = (e) => setPreview(e.target?.result as string);
     reader.readAsDataURL(file);
-
     try {
       const hash = await hashFile(file);
       setScreenshotHash(hash);
@@ -174,11 +140,13 @@ export function IssueAnalysisTab() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }, []);
 
+  const dismissDup = useCallback(() => setDupMessage(null), []);
+
   const onAddToQueue = useCallback(
     (data: IssueFormValues) => {
-      const dupResult = checkDuplicate(data.sourceUrl, screenshotHash);
-      if (dupResult.isDuplicate) {
-        setDupWarning(dupResult.reason);
+      const dup = checkDuplicate(data.sourceUrl, screenshotHash);
+      if (dup.isDuplicate) {
+        setDupMessage(dup.reason);
         return;
       }
 
@@ -191,17 +159,16 @@ export function IssueAnalysisTab() {
         description: data.description,
         technicalNotes: data.technicalNotes ?? "",
         screenshotFilename: screenshot ? screenshot.name : null,
-        screenshotHash: screenshotHash,
+        screenshotHash,
       });
 
       form.reset();
       clearScreenshot();
-      setDupWarning(null);
       setDetectedPlatform(null);
 
       toast({
-        title: "Added to Staging Queue",
-        description: `Ticket ${data.clientRef} queued for batch compilation.`,
+        title: "Staged",
+        description: `${data.clientRef} added to the queue.`,
       });
     },
     [
@@ -215,12 +182,13 @@ export function IssueAnalysisTab() {
     ]
   );
 
-  const handleCompileBatch = useCallback(() => {
-    if (queue.length === 0) return;
+  const handleCompile = useCallback(() => {
+    const count = queue.length;
     compileBatch();
+    setDrawerOpen(false);
     toast({
       title: "Batch Compiled",
-      description: `${queue.length} issue${queue.length > 1 ? "s" : ""} compiled successfully.`,
+      description: `${count} issue${count > 1 ? "s" : ""} processed.`,
     });
   }, [queue.length, compileBatch, toast]);
 
@@ -228,88 +196,126 @@ export function IssueAnalysisTab() {
     if (!batchReports) return;
     navigator.clipboard
       .writeText(JSON.stringify(batchReports, null, 2))
-      .then(() => {
-        toast({
-          title: "JSON Copied",
-          description: "Batch report JSON copied to clipboard.",
-        });
-      })
-      .catch(() => {
-        toast({ variant: "destructive", title: "Copy failed" });
-      });
+      .then(() => toast({ title: "Copied", description: "JSON copied to clipboard." }))
+      .catch(() => toast({ variant: "destructive", title: "Copy failed" }));
   }, [batchReports, toast]);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      {/* ── LEFT: Input Form ── */}
-      <div className="flex flex-col gap-4 bg-card border border-border p-6 rounded-lg">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold">Stage New Issue</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Fill in the fields below, then add to the staging queue.
-            </p>
+    <>
+      <DupAlert message={dupMessage} onDismiss={dismissDup} />
+
+      <StagingDrawer
+        isOpen={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        queue={queue}
+        batchReports={batchReports}
+        onRemove={removeFromQueue}
+        onClear={clearQueue}
+        onCompile={handleCompile}
+        onExportCsv={exportBatchCsv}
+      />
+
+      <div className="space-y-4">
+        {/* ── Form Card ── */}
+        <div className="bg-card border border-border rounded-2xl overflow-hidden">
+          <div className="px-4 pt-4 pb-2 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">Stage New Issue</h2>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Fill in the fields then add to the staging queue.
+              </p>
+            </div>
+            {detectedPlatform && (
+              <span
+                className={`inline-flex items-center gap-1 text-[10px] px-2 py-1 rounded-full border font-mono ${getPlatformClass(
+                  detectedPlatform
+                )}`}
+                data-testid="badge-detected-platform"
+              >
+                <Globe className="h-2.5 w-2.5" />
+                {detectedPlatform}
+              </span>
+            )}
           </div>
-          {detectedPlatform && (
-            <span
-              className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border font-mono ${getPlatformClass(detectedPlatform)}`}
-              data-testid="badge-detected-platform"
+
+          <Form {...form}>
+            <form
+              onSubmit={form.handleSubmit(onAddToQueue)}
+              className="px-4 pb-4 space-y-3"
             >
-              <Globe className="h-3 w-3" />
-              {detectedPlatform}
-            </span>
-          )}
-        </div>
+              {/* Row 1 */}
+              <div className="grid grid-cols-2 gap-2">
+                <FormField
+                  control={form.control}
+                  name="clientRef"
+                  render={({ field }) => (
+                    <FormItem className="space-y-1">
+                      <FormLabel className="text-[11px] text-muted-foreground">
+                        Client Ref ID
+                      </FormLabel>
+                      <FormControl>
+                        <Input
+                          placeholder="ENT-4821"
+                          className="h-11 text-sm focus-visible:ring-2 focus-visible:ring-primary/50 transition-all duration-200"
+                          data-testid="input-client-ref"
+                          {...field}
+                        />
+                      </FormControl>
+                      <FormMessage className="text-[10px]" />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="category"
+                  render={({ field }) => (
+                    <FormItem className="space-y-1">
+                      <FormLabel className="text-[11px] text-muted-foreground">
+                        Category
+                      </FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger
+                            className="h-11 text-sm focus-visible:ring-2 focus-visible:ring-primary/50 transition-all duration-200"
+                            data-testid="select-category"
+                          >
+                            <SelectValue placeholder="Select…" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="Connection Error">Connection Error</SelectItem>
+                          <SelectItem value="Latency / Routing Fault">Latency / Routing</SelectItem>
+                          <SelectItem value="Authentication Failure">Auth Failure</SelectItem>
+                          <SelectItem value="IP Blocklist Detection">IP Blocklist</SelectItem>
+                          <SelectItem value="DNS Resolution Error">DNS Error</SelectItem>
+                          <SelectItem value="Bandwidth Throttling">Bandwidth</SelectItem>
+                          <SelectItem value="Protocol Mismatch">Protocol Mismatch</SelectItem>
+                          <SelectItem value="Other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage className="text-[10px]" />
+                    </FormItem>
+                  )}
+                />
+              </div>
 
-        {/* Duplicate Warning */}
-        {dupWarning && (
-          <div
-            className="flex items-start gap-2 bg-red-500/10 border border-red-500/30 text-red-400 text-xs px-3 py-2.5 rounded"
-            data-testid="alert-dup-warning"
-          >
-            <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-            <span>
-              <strong className="font-semibold">Duplicate URL Detected — </strong>
-              {dupWarning}
-            </span>
-          </div>
-        )}
-
-        <Form {...form}>
-          <form
-            onSubmit={form.handleSubmit(onAddToQueue)}
-            className="flex flex-col gap-3"
-          >
-            <div className="grid grid-cols-2 gap-3">
-              <FormField
-                control={form.control}
-                name="clientRef"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-xs">Client Reference ID</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="ENT-4821"
-                        className="h-8 text-sm"
-                        data-testid="input-client-ref"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage className="text-xs" />
-                  </FormItem>
-                )}
-              />
+              {/* Source URL */}
               <FormField
                 control={form.control}
                 name="sourceUrl"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-xs">Source Community URL</FormLabel>
+                  <FormItem className="space-y-1">
+                    <FormLabel className="text-[11px] text-muted-foreground">
+                      Source Community URL
+                    </FormLabel>
                     <FormControl>
                       <Input
-                        placeholder="https://..."
-                        className="h-8 text-sm font-mono"
+                        placeholder="https://reddit.com/r/..."
+                        className="h-11 text-sm font-mono focus-visible:ring-2 focus-visible:ring-primary/50 transition-all duration-200"
                         data-testid="input-source-url"
+                        inputMode="url"
+                        autoCapitalize="none"
+                        autoCorrect="off"
                         {...field}
                         onChange={(e) => {
                           field.onChange(e);
@@ -317,388 +323,313 @@ export function IssueAnalysisTab() {
                         }}
                       />
                     </FormControl>
-                    <FormMessage className="text-xs" />
+                    <FormMessage className="text-[10px]" />
                   </FormItem>
                 )}
               />
-            </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <FormField
-                control={form.control}
-                name="category"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-xs">Issue Category</FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      value={field.value}
-                    >
-                      <FormControl>
-                        <SelectTrigger
-                          className="h-8 text-sm"
-                          data-testid="select-category"
-                        >
-                          <SelectValue placeholder="Select category" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="Connection Error">Connection Error</SelectItem>
-                        <SelectItem value="Latency / Routing Fault">Latency / Routing Fault</SelectItem>
-                        <SelectItem value="Authentication Failure">Authentication Failure</SelectItem>
-                        <SelectItem value="IP Blocklist Detection">IP Blocklist Detection</SelectItem>
-                        <SelectItem value="DNS Resolution Error">DNS Resolution Error</SelectItem>
-                        <SelectItem value="Bandwidth Throttling">Bandwidth Throttling</SelectItem>
-                        <SelectItem value="Protocol Mismatch">Protocol Mismatch</SelectItem>
-                        <SelectItem value="Other">Other</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage className="text-xs" />
-                  </FormItem>
-                )}
-              />
+              {/* Severity */}
               <FormField
                 control={form.control}
                 name="severity"
                 render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="text-xs">Severity Level</FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      value={field.value}
-                    >
-                      <FormControl>
-                        <SelectTrigger
-                          className="h-8 text-sm"
-                          data-testid="select-severity"
+                  <FormItem className="space-y-1">
+                    <FormLabel className="text-[11px] text-muted-foreground">
+                      Severity Level
+                    </FormLabel>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {["Critical", "High", "Medium", "Low"].map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => field.onChange(s)}
+                          className={`h-9 text-xs rounded-lg border font-medium transition-all duration-150 active:scale-95 ${
+                            field.value === s
+                              ? getSeverityClass(s) + " ring-1 ring-current/30"
+                              : "border-border text-muted-foreground bg-muted/20 hover:border-border/80"
+                          }`}
+                          data-testid={`sev-${s.toLowerCase()}`}
                         >
-                          <SelectValue placeholder="Select severity" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="Critical">Critical</SelectItem>
-                        <SelectItem value="High">High</SelectItem>
-                        <SelectItem value="Medium">Medium</SelectItem>
-                        <SelectItem value="Low">Low</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage className="text-xs" />
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                    <FormMessage className="text-[10px]" />
                   </FormItem>
                 )}
               />
-            </div>
 
-            <FormField
-              control={form.control}
-              name="description"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-xs">Issue Description</FormLabel>
-                  <FormControl>
-                    <Textarea
-                      placeholder="Summary of the reported problem..."
-                      className="min-h-[72px] text-sm resize-none"
-                      data-testid="textarea-description"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage className="text-xs" />
-                </FormItem>
-              )}
-            />
-
-            <FormField
-              control={form.control}
-              name="technicalNotes"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel className="text-xs">Technical Notes</FormLabel>
-                  <FormControl>
-                    <Textarea
-                      placeholder="Routing path, affected nodes..."
-                      className="min-h-[56px] font-mono text-xs resize-none"
-                      data-testid="textarea-tech-notes"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage className="text-xs" />
-                </FormItem>
-              )}
-            />
-
-            {/* Screenshot Upload */}
-            <div className="space-y-1.5">
-              <Label className="text-xs">Upload Issue Screenshot (optional)</Label>
-              <div
-                className="border-2 border-dashed border-border rounded-lg p-4 flex flex-col items-center justify-center text-center hover:border-primary/40 transition-colors cursor-pointer relative"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={handleFileDrop}
-                onClick={() => fileInputRef.current?.click()}
-                data-testid="dropzone-screenshot"
-              >
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  className="hidden"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) void handleFileChange(file);
-                  }}
-                />
-                {preview ? (
-                  <div className="flex items-center gap-3 w-full">
-                    <img
-                      src={preview}
-                      alt="Screenshot preview"
-                      className="h-12 w-12 object-cover rounded border border-border shrink-0"
-                    />
-                    <div className="flex flex-col items-start gap-1 overflow-hidden">
-                      <span className="text-xs text-foreground truncate max-w-[160px]">
-                        {screenshot?.name}
-                      </span>
-                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Fingerprint className="h-3 w-3 shrink-0" />
-                        {isHashing ? (
-                          <span className="flex items-center gap-1">
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                            Computing hash…
-                          </span>
-                        ) : screenshotHash ? (
-                          <span
-                            className="font-mono truncate max-w-[160px]"
-                            title={screenshotHash}
-                          >
-                            {screenshotHash.slice(0, 16)}…
-                          </span>
-                        ) : null}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="ml-auto text-muted-foreground hover:text-destructive transition-colors shrink-0"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        clearScreenshot();
-                      }}
-                      data-testid="button-clear-screenshot"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    <Upload className="h-6 w-6 text-muted-foreground mb-1.5" />
-                    <span className="text-xs text-muted-foreground">
-                      Drag and drop or click to upload
-                    </span>
-                    <span className="text-xs text-muted-foreground/60 mt-0.5">
-                      PNG, JPG, WEBP — SHA-256 fingerprinted
-                    </span>
-                  </>
+              {/* Description */}
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel className="text-[11px] text-muted-foreground">
+                      Issue Description
+                    </FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder="Summary of the reported problem…"
+                        className="min-h-[80px] text-sm resize-none focus-visible:ring-2 focus-visible:ring-primary/50 transition-all duration-200"
+                        data-testid="textarea-description"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage className="text-[10px]" />
+                  </FormItem>
                 )}
+              />
+
+              {/* Technical Notes */}
+              <FormField
+                control={form.control}
+                name="technicalNotes"
+                render={({ field }) => (
+                  <FormItem className="space-y-1">
+                    <FormLabel className="text-[11px] text-muted-foreground">
+                      Technical Notes
+                    </FormLabel>
+                    <FormControl>
+                      <Textarea
+                        placeholder="Routing path, affected gateway nodes…"
+                        className="min-h-[60px] font-mono text-xs resize-none focus-visible:ring-2 focus-visible:ring-primary/50 transition-all duration-200"
+                        data-testid="textarea-tech-notes"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage className="text-[10px]" />
+                  </FormItem>
+                )}
+              />
+
+              {/* Screenshot */}
+              <div className="space-y-1">
+                <Label className="text-[11px] text-muted-foreground">
+                  Screenshot (optional)
+                </Label>
+                <div
+                  className="border border-dashed border-border rounded-xl p-3 flex items-center gap-3 active:bg-muted/30 transition-colors cursor-pointer hover:border-primary/30"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={handleFileDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                  data-testid="dropzone-screenshot"
+                >
+                  <input
+                    type="file"
+                    ref={fileInputRef}
+                    className="hidden"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleFileChange(file);
+                    }}
+                  />
+                  {preview ? (
+                    <>
+                      <img
+                        src={preview}
+                        alt="Preview"
+                        className="h-10 w-10 object-cover rounded-lg border border-border shrink-0"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs text-foreground truncate">
+                          {screenshot?.name}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground flex items-center gap-1 mt-0.5">
+                          <Fingerprint className="h-2.5 w-2.5 shrink-0" />
+                          {isHashing ? (
+                            <span className="flex items-center gap-1">
+                              <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                              Hashing…
+                            </span>
+                          ) : screenshotHash ? (
+                            <span className="font-mono truncate">
+                              SHA-256: {screenshotHash.slice(0, 12)}…
+                            </span>
+                          ) : null}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="shrink-0 text-muted-foreground hover:text-destructive active:scale-90 transition-all duration-100"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          clearScreenshot();
+                        }}
+                        data-testid="button-clear-screenshot"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="w-10 h-10 rounded-xl bg-muted/40 border border-border flex items-center justify-center shrink-0">
+                        <Upload className="h-4 w-4 text-muted-foreground" />
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground">
+                          Tap or drag to upload
+                        </p>
+                        <p className="text-[10px] text-muted-foreground/50 mt-0.5">
+                          SHA-256 fingerprinted
+                        </p>
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
 
-            <Button
-              type="submit"
-              className="w-full h-9 mt-1"
-              data-testid="button-add-to-queue"
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Add to Staging Queue
-            </Button>
-          </form>
-        </Form>
-      </div>
-
-      {/* ── RIGHT: Queue + Output ── */}
-      <div className="flex flex-col gap-4">
-        {/* Staging Queue */}
-        <div className="bg-card border border-border rounded-lg flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
-            <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-primary" />
-              <h2 className="text-sm font-semibold">Staging Queue</h2>
-              <span
-                className={`text-xs font-mono px-1.5 py-0.5 rounded-full border ${
-                  queue.length > 0
-                    ? "bg-primary/10 text-primary border-primary/20"
-                    : "bg-muted text-muted-foreground border-border"
-                }`}
-                data-testid="badge-queue-count"
+              {/* Add to Queue */}
+              <Button
+                type="submit"
+                className="w-full h-12 rounded-xl text-sm font-semibold active:scale-[0.98] transition-transform duration-100"
+                style={{ animation: "none" }}
+                data-testid="button-add-to-queue"
               >
+                <Plus className="mr-2 h-4 w-4" />
+                Add to Staging Queue
+              </Button>
+            </form>
+          </Form>
+        </div>
+
+        {/* ── View Queue Bar (sticky above bottom nav) ── */}
+        {queue.length > 0 && (
+          <div className="sticky bottom-20 -mx-0">
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              className="w-full h-12 rounded-xl bg-primary text-primary-foreground font-semibold text-sm flex items-center justify-between px-4 active:scale-[0.98] transition-transform duration-100 shadow-xl shadow-primary/20"
+              style={{ animation: "pulse-glow 2.5s ease-in-out infinite" }}
+              data-testid="button-view-queue"
+            >
+              <span className="flex items-center gap-2">
+                <Layers className="h-4 w-4" />
+                View Staging Queue
+              </span>
+              <span className="bg-white/20 text-white text-xs font-bold px-2 py-0.5 rounded-full">
                 {queue.length}
               </span>
-            </div>
-            {queue.length > 0 && (
-              <button
-                type="button"
-                className="text-xs text-muted-foreground hover:text-destructive transition-colors"
-                onClick={clearQueue}
-                data-testid="button-clear-queue"
-              >
-                Clear all
-              </button>
-            )}
+            </button>
           </div>
+        )}
 
-          {queue.length === 0 ? (
-            <div
-              className="flex flex-col items-center justify-center py-10 text-center text-muted-foreground"
-              data-testid="empty-queue"
-            >
-              <Layers className="h-7 w-7 mb-2 opacity-25" />
-              <p className="text-xs">No issues staged yet.</p>
-              <p className="text-xs opacity-60 mt-0.5">
-                Fill the form and click "Add to Staging Queue".
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-border">
-              {queue.map((item, index) => (
-                <div
-                  key={item.id}
-                  className="flex items-start gap-3 px-5 py-3 hover:bg-muted/20 transition-colors"
-                  data-testid={`queue-row-${item.id}`}
-                >
-                  <span className="text-xs font-mono text-muted-foreground/50 mt-0.5 w-4 shrink-0">
-                    {index + 1}
-                  </span>
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-semibold text-foreground">
-                        {item.clientRef}
-                      </span>
-                      <span
-                        className={`text-xs px-1.5 py-0.5 rounded border font-mono ${getPlatformClass(item.platform)}`}
-                        data-testid={`badge-platform-${item.id}`}
-                      >
-                        {item.platform}
-                      </span>
-                      <span
-                        className={`text-xs px-1.5 py-0.5 rounded border ${
-                          SEVERITY_CLASSES[item.severity] ??
-                          "bg-muted text-muted-foreground border-border"
-                        }`}
-                        data-testid={`badge-severity-${item.id}`}
-                      >
-                        {item.severity}
-                      </span>
-                      <Badge
-                        variant="outline"
-                        className="text-xs h-4 px-1.5 font-normal text-muted-foreground"
-                      >
-                        {item.category}
-                      </Badge>
-                    </div>
-                    <p
-                      className="text-xs text-muted-foreground font-mono truncate"
-                      title={item.sourceUrl}
-                    >
-                      {item.sourceUrl}
-                    </p>
-                    {item.screenshotFilename && (
-                      <p className="text-xs text-muted-foreground/50 flex items-center gap-1">
-                        <Fingerprint className="h-2.5 w-2.5" />
-                        {item.screenshotFilename}
-                        {item.screenshotHash && (
-                          <span className="font-mono">
-                            · {item.screenshotHash.slice(0, 8)}…
-                          </span>
-                        )}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    className="shrink-0 text-muted-foreground hover:text-destructive transition-colors mt-0.5"
-                    onClick={() => removeFromQueue(item.id)}
-                    data-testid={`button-remove-${item.id}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="px-5 py-3.5 border-t border-border bg-muted/10">
-            <Button
-              className="w-full h-9"
-              disabled={queue.length === 0}
-              onClick={handleCompileBatch}
-              data-testid="button-compile-batch"
-            >
-              <CheckCircle className="mr-2 h-4 w-4" />
-              Compile and Export Batch
-              {queue.length > 0 && (
-                <span className="ml-2 text-xs opacity-70">
-                  ({queue.length} item{queue.length > 1 ? "s" : ""})
-                </span>
-              )}
-            </Button>
-          </div>
-        </div>
-
-        {/* Compiled Batch Output */}
-        <div className="bg-[#0b0c10] border border-border rounded-lg flex flex-col overflow-hidden">
-          <div className="flex items-center justify-between px-5 py-3.5 border-b border-border">
-            <h2 className="text-sm font-semibold flex items-center gap-2 text-foreground">
-              {batchReports ? (
-                <CheckCircle className="h-4 w-4 text-green-500" />
-              ) : (
-                <div className="h-4 w-4 rounded-full border border-muted-foreground/30" />
-              )}
-              Batch Output
-              {batchReports && (
-                <span className="text-xs font-mono text-muted-foreground">
-                  · {batchReports.length} report{batchReports.length > 1 ? "s" : ""}
-                </span>
-              )}
-            </h2>
-            {batchReports && batchReports.length > 0 && (
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-xs"
-                  onClick={() => exportBatchCsv(batchReports)}
-                  data-testid="button-export-csv"
-                >
-                  <Download className="mr-1.5 h-3 w-3" />
-                  Export CSV
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-7 text-xs"
+        {/* ── Batch Output Card ── */}
+        {batchReports && batchReports.length > 0 && (
+          <div
+            className="bg-slate-950/80 border border-border rounded-2xl overflow-hidden"
+            style={{ animation: "fade-in-up 0.3s ease-out both" }}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <span className="text-xs font-semibold text-green-400 flex items-center gap-1.5">
+                <CheckCircle className="h-3.5 w-3.5" />
+                Compiled — {batchReports.length} report
+                {batchReports.length > 1 ? "s" : ""}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
                   onClick={copyBatchJson}
+                  className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1 active:scale-90 transition-transform duration-100 px-2 py-1 rounded-lg border border-border/50"
                   data-testid="button-copy-json"
                 >
-                  <Copy className="mr-1.5 h-3 w-3" />
-                  Copy JSON
-                </Button>
+                  <Copy className="h-3 w-3" /> JSON
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportBatchCsv(batchReports)}
+                  className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1 active:scale-90 transition-transform duration-100 px-2 py-1 rounded-lg border border-border/50"
+                  data-testid="button-export-csv"
+                >
+                  <Download className="h-3 w-3" /> CSV
+                </button>
               </div>
-            )}
+            </div>
+            <pre
+              className="text-[10px] font-mono text-muted-foreground p-3 overflow-x-auto max-h-44 scrollbar-hide whitespace-pre leading-relaxed"
+              data-testid="pre-batch-json"
+            >
+              {JSON.stringify(batchReports[0], null, 2)}
+              {batchReports.length > 1
+                ? `\n\n… +${batchReports.length - 1} more report${
+                    batchReports.length - 1 > 1 ? "s" : ""
+                  }`
+                : ""}
+            </pre>
           </div>
+        )}
 
-          <div className="p-4 min-h-[140px] max-h-[320px] overflow-auto relative">
-            {batchReports && batchReports.length > 0 ? (
-              <pre
-                className="text-xs font-mono text-muted-foreground whitespace-pre-wrap break-all leading-relaxed"
-                data-testid="pre-batch-json"
+        {/* ── History Panel ── */}
+        {history.length > 0 && (
+          <div className="bg-card border border-border rounded-2xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((o) => !o)}
+              className="w-full flex items-center justify-between px-4 py-3 text-left active:bg-muted/20 transition-colors"
+              data-testid="button-toggle-history"
+            >
+              <span className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                Report History
+                <span className="bg-muted text-muted-foreground text-[10px] font-mono px-1.5 py-0.5 rounded-full border border-border">
+                  {history.length}
+                </span>
+              </span>
+              {historyOpen ? (
+                <ChevronUp className="h-4 w-4 text-muted-foreground" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              )}
+            </button>
+
+            {historyOpen && (
+              <div
+                className="border-t border-border divide-y divide-border/60"
+                style={{ animation: "fade-in-up 0.2s ease-out both" }}
               >
-                {JSON.stringify(batchReports, null, 2)}
-              </pre>
-            ) : (
-              <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground/40 font-mono">
-                // No batch compiled yet…
+                {[...history].reverse().map((r) => (
+                  <div
+                    key={r.reportId}
+                    className="px-4 py-3 space-y-1.5"
+                    data-testid={`history-row-${r.reportId}`}
+                  >
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-semibold text-foreground">
+                        {r.clientRef}
+                      </span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded-md border font-mono ${getPlatformClass(
+                          r.platform
+                        )}`}
+                      >
+                        {r.platform}
+                      </span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded-md border ${getSeverityClass(
+                          r.severity
+                        )}`}
+                      >
+                        {r.severity}
+                      </span>
+                    </div>
+                    <p
+                      className="text-[11px] text-muted-foreground font-mono truncate"
+                      title={r.sourceUrl}
+                    >
+                      {r.sourceUrl}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground/40 font-mono">
+                      {new Date(r.compiledAt).toLocaleString()} ·{" "}
+                      {r.reportId.slice(0, 8)}…
+                    </p>
+                  </div>
+                ))}
               </div>
             )}
           </div>
-        </div>
+        )}
       </div>
-    </div>
+    </>
   );
 }
