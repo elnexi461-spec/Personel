@@ -47,3 +47,7 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Temp artifact edit files (never commit these)
+*.edit.toml
+artifact.edit.toml
