@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "proxies.sx CRM Dashboard"
+version = "1.0.0"
+id = "artifacts/proxies-crm"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23435
+
+[services.development]
+run = "pnpm --filter @workspace/proxies-crm run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/proxies-crm", "run", "build" ]
+publicDir = "artifacts/proxies-crm/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23435"
+BASE_PATH = "/"
