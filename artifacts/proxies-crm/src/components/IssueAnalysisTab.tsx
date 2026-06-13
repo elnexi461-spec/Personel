@@ -29,6 +29,7 @@ import {
   Cpu,
   Zap,
   Trash2,
+  Search,
 } from "lucide-react";
 
 const BASE_URL = import.meta.env.BASE_URL as string;
@@ -92,6 +93,7 @@ export function IssueAnalysisTab() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [clearHistoryConfirm, setClearHistoryConfirm] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
   const [cellFilter, setCellFilter] = useState<CellFilter | null>(null);
   const [dismissVersion, setDismissVersion] = useState(0);
 
@@ -285,6 +287,19 @@ export function IssueAnalysisTab() {
   const handleAppendBriefing = useCallback(() => {
     if (activeDiagnostic) appendDiagnostic(activeDiagnostic);
   }, [activeDiagnostic, appendDiagnostic]);
+
+  const filteredHistory = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return [...history].reverse();
+    return [...history].reverse().filter(
+      (r) =>
+        r.clientRef.toLowerCase().includes(q) ||
+        r.sourceUrl.toLowerCase().includes(q) ||
+        r.platform.toLowerCase().includes(q) ||
+        r.severity.toLowerCase().includes(q) ||
+        r.description.toLowerCase().includes(q)
+    );
+  }, [history, historySearch]);
 
   const readyToAnalyze = screenshot !== null && sourceUrl.length >= 10;
   const isLocked = isAnalyzing;
@@ -716,7 +731,42 @@ export function IssueAnalysisTab() {
                   className="border-t border-border divide-y divide-border/60"
                   style={{ animation: "fade-in-up 0.2s ease-out both" }}
                 >
-                  {[...history].reverse().map((r: CompiledReport) => (
+                  {/* ── Search bar ── */}
+                  <div className="px-4 py-2 border-b border-border/60">
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground pointer-events-none" />
+                      <input
+                        type="text"
+                        value={historySearch}
+                        onChange={(e) => setHistorySearch(e.target.value)}
+                        placeholder="Filter by name, URL, platform, severity…"
+                        className="w-full h-8 pl-7 pr-8 text-[11px] font-mono rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground/40 focus:outline-none focus:ring-1 focus:ring-primary/50 transition-all"
+                        data-testid="input-history-search"
+                      />
+                      {historySearch && (
+                        <button
+                          type="button"
+                          onClick={() => setHistorySearch("")}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    {historySearch && (
+                      <p className="text-[10px] text-muted-foreground/50 font-mono mt-1">
+                        {filteredHistory.length} of {history.length} record{history.length !== 1 ? "s" : ""}
+                      </p>
+                    )}
+                  </div>
+
+                  {filteredHistory.length === 0 ? (
+                    <div className="px-4 py-6 text-center text-[11px] text-muted-foreground/50 font-mono">
+                      No records match "{historySearch}"
+                    </div>
+                  ) : null}
+
+                  {filteredHistory.map((r: CompiledReport) => (
                     <div
                       key={r.reportId}
                       className="px-4 py-3 space-y-1.5"
