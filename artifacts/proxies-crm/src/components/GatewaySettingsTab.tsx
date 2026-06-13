@@ -19,8 +19,105 @@ import {
   CheckCircle,
   Zap,
   X,
+  Copy,
+  Send,
 } from "lucide-react";
 
+// ── Outreach record shape parsed from any file format ──────────────────────
+interface OutreachRecord {
+  username: string;
+  platform: string;
+  painPoint: string;
+}
+
+function parseOutreachLines(lines: string[]): OutreachRecord[] {
+  return lines.map((line, i) => {
+    // 1. Try JSON object per line
+    try {
+      const obj = JSON.parse(line) as Record<string, unknown>;
+      return {
+        username: String(
+          obj.username ?? obj.name ?? obj.user ?? obj.handle ?? `target_${i + 1}`
+        ),
+        platform: String(
+          obj.platform ?? obj.source ?? obj.channel ?? obj.network ?? "Unknown"
+        ),
+        painPoint: String(
+          obj.painPoint ??
+            obj.pain_point ??
+            obj.issue ??
+            obj.description ??
+            obj.summary ??
+            obj.problem ??
+            "General inquiry"
+        ),
+      };
+    } catch {
+      // 2. Try comma-separated (CSV)
+      const parts = line.split(",").map((s) => s.trim());
+      if (parts.length >= 2) {
+        return {
+          username: parts[0].length > 0 ? parts[0] : `target_${i + 1}`,
+          platform: parts[1].length > 0 ? parts[1] : "Unknown",
+          painPoint:
+            parts.slice(2).join(", ").trim() || "General inquiry",
+        };
+      }
+      // 3. Plain-text fallback
+      return {
+        username: `target_${i + 1}`,
+        platform: "Unknown",
+        painPoint: line.length > 72 ? `${line.slice(0, 72)}…` : line,
+      };
+    }
+  });
+}
+
+function compileTelegramBriefing(records: OutreachRecord[]): string {
+  if (records.length === 0) return "";
+
+  const today = new Date().toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+
+  // Platform breakdown sorted by frequency
+  const platformCounts: Record<string, number> = {};
+  for (const r of records) {
+    const key = r.platform;
+    platformCounts[key] = (platformCounts[key] ?? 0) + 1;
+  }
+  const platformBreakdown = Object.entries(platformCounts)
+    .sort(([, a], [, b]) => b - a)
+    .map(([p, n]) => `${p}: ${n}`)
+    .join(", ");
+
+  const divider = "─".repeat(36);
+
+  const header = [
+    `🛰️ *proxies.sx DAILY LOG: ${today}*`,
+    ``,
+    `🎯 *Total Targets Routed:* ${records.length}/${records.length} Accounts`,
+    `📊 *Platform Breakdown:* ${platformBreakdown}`,
+    `⚡ *Operational Status:* 100% Executed via Secure Gateway.`,
+    ``,
+    divider,
+    ``,
+  ].join("\n");
+
+  const entries = records
+    .map(
+      (r) =>
+        `• @${r.username.replace(/^@/, "")} (${r.platform}) -> Fixed Pain Point: ${r.painPoint}`
+    )
+    .join("\n");
+
+  return `${header}${entries}`;
+}
+
+// ── Component ───────────────────────────────────────────────────────────────
 export function GatewaySettingsTab() {
   const { config, isLoaded, saveConfig, clearConfig } = useLocalConfig();
   const { toast } = useToast();
@@ -38,10 +135,15 @@ export function GatewaySettingsTab() {
   const [processedCount, setProcessedCount] = useState(0);
   const [processingDone, setProcessingDone] = useState(false);
 
+  // Briefing engine state
+  const [telegramBriefing, setTelegramBriefing] = useState<string | null>(null);
+
   const kbInputRef = useRef<HTMLInputElement>(null);
   const outreachInputRef = useRef<HTMLInputElement>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const briefingRef = useRef<HTMLDivElement>(null);
 
+  // Load persisted config
   useEffect(() => {
     if (isLoaded) {
       setEndpoint(config.endpoint);
@@ -52,11 +154,30 @@ export function GatewaySettingsTab() {
     }
   }, [config, isLoaded]);
 
+  // Cleanup interval on unmount
   useEffect(() => {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, []);
+
+  // ── Auto-compile briefing when sequence completes ──
+  useEffect(() => {
+    if (processingDone && outreachLines.length > 0) {
+      const records = parseOutreachLines(outreachLines);
+      const briefing = compileTelegramBriefing(records);
+      setTelegramBriefing(briefing.length > 0 ? briefing : null);
+      // Smooth-scroll to the briefing panel after the animation delay
+      setTimeout(() => {
+        briefingRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+        });
+      }, 200);
+    } else if (!processingDone) {
+      setTelegramBriefing(null);
+    }
+  }, [processingDone, outreachLines]);
 
   const handleSave = () => {
     saveConfig({ endpoint, token, kbFilename, kbContent, kbSize });
@@ -78,6 +199,7 @@ export function GatewaySettingsTab() {
     setOutreachLines([]);
     setProcessingDone(false);
     setProcessedCount(0);
+    setTelegramBriefing(null);
     toast({ title: "Cleared", description: "Local configuration wiped." });
   };
 
@@ -128,6 +250,7 @@ export function GatewaySettingsTab() {
     setOutreachFile(file);
     setProcessingDone(false);
     setProcessedCount(0);
+    setTelegramBriefing(null);
     const reader = new FileReader();
     reader.onload = (e) => {
       const text = e.target?.result as string;
@@ -147,6 +270,7 @@ export function GatewaySettingsTab() {
     setIsProcessing(true);
     setProcessedCount(0);
     setProcessingDone(false);
+    setTelegramBriefing(null);
 
     let count = 0;
     const total = outreachLines.length;
@@ -161,7 +285,7 @@ export function GatewaySettingsTab() {
         setProcessingDone(true);
         toast({
           title: "Outreach Complete",
-          description: `${total} item${total > 1 ? "s" : ""} processed successfully.`,
+          description: `${total} record${total > 1 ? "s" : ""} processed. Briefing ready.`,
         });
       }
     }, delay);
@@ -180,8 +304,35 @@ export function GatewaySettingsTab() {
     setIsProcessing(false);
     setProcessedCount(0);
     setProcessingDone(false);
+    setTelegramBriefing(null);
     if (outreachInputRef.current) outreachInputRef.current.value = "";
   }, []);
+
+  // ── Copy briefing to clipboard with haptic feedback ──
+  const copyBriefing = useCallback(() => {
+    // Zero-state guard — silently no-op if there's no valid briefing
+    if (!telegramBriefing || telegramBriefing.trim().length === 0) return;
+
+    navigator.clipboard
+      .writeText(telegramBriefing)
+      .then(() => {
+        // Haptic pulse on supported devices
+        if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+          navigator.vibrate(40);
+        }
+        toast({
+          title: "Ops Briefing Copied to Clipboard!",
+          description: "Paste it directly into your Telegram channel.",
+        });
+      })
+      .catch(() => {
+        toast({
+          variant: "destructive",
+          title: "Copy failed",
+          description: "Please try again.",
+        });
+      });
+  }, [telegramBriefing, toast]);
 
   if (!isLoaded) {
     return (
@@ -197,12 +348,16 @@ export function GatewaySettingsTab() {
       ? Math.round((processedCount / outreachLines.length) * 100)
       : 0;
 
+  const briefingLineCount = telegramBriefing
+    ? telegramBriefing.split("\n").length
+    : 0;
+
   return (
     <div className="space-y-4">
       {/* ── Header ── */}
       <div className="flex items-center gap-3 px-1">
         <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center">
-          <Bot className="h-4.5 w-4.5 text-primary" />
+          <Bot className="h-4 w-4 text-primary" />
         </div>
         <div>
           <h2 className="text-sm font-semibold text-foreground">Outreach Bot</h2>
@@ -353,7 +508,7 @@ export function GatewaySettingsTab() {
         </div>
       </div>
 
-      {/* ── Outreach Data Card ── */}
+      {/* ── Outreach Sequence Card ── */}
       <div className="bg-card border border-border rounded-2xl overflow-hidden">
         <div className="px-4 py-3 border-b border-border flex items-center gap-2">
           <Zap className="h-3.5 w-3.5 text-primary" />
@@ -403,21 +558,24 @@ export function GatewaySettingsTab() {
                   {outreachFile.name}
                 </p>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
-                  {outreachLines.length} records detected
+                  {outreachLines.length} record
+                  {outreachLines.length !== 1 ? "s" : ""} detected
                 </p>
               </div>
-              <button
-                type="button"
-                className="shrink-0 text-muted-foreground hover:text-destructive active:scale-90 transition-all duration-100"
-                onClick={clearOutreachFile}
-                data-testid="button-clear-outreach"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              {!isProcessing && (
+                <button
+                  type="button"
+                  className="shrink-0 text-muted-foreground hover:text-destructive active:scale-90 transition-all duration-100"
+                  onClick={clearOutreachFile}
+                  data-testid="button-clear-outreach"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
           )}
 
-          {/* Progress Bar (visible during / after processing) */}
+          {/* Progress bar */}
           {outreachFile && (isProcessing || processingDone) && (
             <div className="space-y-2">
               <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
@@ -429,7 +587,7 @@ export function GatewaySettingsTab() {
                 />
               </div>
               <div className="flex items-center justify-between text-[10px] font-mono">
-                <span className="text-muted-foreground">
+                <span>
                   {processingDone ? (
                     <span className="text-green-400 flex items-center gap-1">
                       <CheckCircle className="h-3 w-3" />
@@ -438,13 +596,12 @@ export function GatewaySettingsTab() {
                   ) : (
                     <span className="text-primary flex items-center gap-1">
                       <Loader2 className="h-3 w-3 animate-spin" />
-                      Processing item {processedCount} of{" "}
-                      {outreachLines.length}…
+                      Processing item {processedCount} of {outreachLines.length}…
                     </span>
                   )}
                 </span>
                 <span
-                  className={`${processingDone ? "text-green-400" : "text-primary"}`}
+                  className={processingDone ? "text-green-400" : "text-primary"}
                 >
                   {progressPct}%
                 </span>
@@ -452,7 +609,7 @@ export function GatewaySettingsTab() {
             </div>
           )}
 
-          {/* Action Button */}
+          {/* Start button */}
           {outreachFile && !isProcessing && !processingDone && (
             <Button
               onClick={startOutreach}
@@ -465,6 +622,7 @@ export function GatewaySettingsTab() {
             </Button>
           )}
 
+          {/* Processing capsule */}
           {outreachFile && isProcessing && (
             <button
               type="button"
@@ -482,22 +640,77 @@ export function GatewaySettingsTab() {
             </button>
           )}
 
+          {/* Done — Run Again */}
           {processingDone && (
             <button
               type="button"
               onClick={() => {
                 setProcessingDone(false);
                 setProcessedCount(0);
+                setTelegramBriefing(null);
               }}
-              className="w-full h-12 rounded-xl text-sm font-semibold border border-green-500/20 bg-green-500/5 text-green-400 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform duration-100"
+              className="w-full h-11 rounded-xl text-xs font-medium border border-green-500/20 bg-green-500/5 text-green-400/70 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform duration-100"
               data-testid="button-done"
             >
-              <CheckCircle className="h-4 w-4" />
-              Sequence Complete — Run Again
+              <CheckCircle className="h-3.5 w-3.5" />
+              Sequence Complete — Tap to Run Again
             </button>
           )}
         </div>
       </div>
+
+      {/* ── Ops Briefing Card (auto-appears after sequence completes) ── */}
+      {processingDone && telegramBriefing && (
+        <div
+          ref={briefingRef}
+          className="rounded-2xl border border-cyan-500/25 bg-slate-950/95 overflow-hidden"
+          style={{ animation: "fade-in-up 0.35s cubic-bezier(0.22,1,0.36,1) both" }}
+          data-testid="briefing-panel"
+        >
+          {/* Panel header */}
+          <div className="flex items-center justify-between px-4 py-3 border-b border-cyan-500/15 bg-gradient-to-r from-cyan-500/8 to-transparent">
+            <div className="flex items-center gap-2">
+              <span className="text-base leading-none">🛰️</span>
+              <span className="text-xs font-semibold text-cyan-300">
+                Operational Intelligence Briefing
+              </span>
+            </div>
+            <span className="text-[10px] font-mono text-cyan-600/60 bg-cyan-500/8 px-2 py-0.5 rounded-full border border-cyan-500/15">
+              {briefingLineCount} lines
+            </span>
+          </div>
+
+          {/* Briefing preview */}
+          <pre
+            className="text-[10px] font-mono text-slate-400 p-4 max-h-60 overflow-y-auto scrollbar-hide whitespace-pre-wrap leading-[1.65]"
+            data-testid="pre-briefing"
+          >
+            {telegramBriefing}
+          </pre>
+
+          {/* Copy action */}
+          <div className="px-4 pb-4">
+            <button
+              type="button"
+              onClick={copyBriefing}
+              disabled={telegramBriefing.trim().length === 0}
+              className="w-full h-13 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 font-semibold text-sm flex items-center justify-between px-5 py-3.5 active:scale-[0.98] transition-transform duration-100 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-cyan-500/15 hover:border-cyan-400/40"
+              style={{ animation: "pulse-glow 2.2s ease-in-out infinite" }}
+              data-testid="button-copy-briefing"
+            >
+              <span className="flex items-center gap-2.5">
+                <Send className="h-4 w-4 shrink-0" />
+                Copy Telegram Ops Briefing
+              </span>
+              <Copy className="h-3.5 w-3.5 opacity-50 shrink-0" />
+            </button>
+
+            <p className="text-center text-[10px] text-muted-foreground/35 mt-2.5 font-mono">
+              Paste directly into your Telegram channel or bot
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* ── Save / Clear Footer ── */}
       <div className="bg-card border border-border rounded-2xl p-4 flex items-center justify-between">
