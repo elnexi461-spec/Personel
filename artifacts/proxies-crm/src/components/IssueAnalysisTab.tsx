@@ -91,7 +91,7 @@ export function IssueAnalysisTab() {
   // ── UI state ──
   const [dupMessage, setDupMessage] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
   const [clearHistoryConfirm, setClearHistoryConfirm] = useState(false);
   const [historySearch, setHistorySearch] = useState("");
   const [cellFilter, setCellFilter] = useState<CellFilter | null>(null);
