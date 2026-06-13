@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: vision
+    description: Vision AI operations
 paths:
   /healthz:
     get:
@@ -24,13 +26,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /vision-parse:
+    post:
+      operationId: visionParse
+      tags: [vision]
+      summary: Parse a screenshot with Vision AI
+      description: Accepts a multipart image upload and returns structured issue data extracted by GPT-4o vision.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/VisionImageUpload"
+      responses:
+        "200":
+          description: Parsed issue data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisionParseResult"
+        "400":
+          description: No image provided
+        "422":
+          description: Unparseable vision response
+        "500":
+          description: Vision AI error
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
+    VisionImageUpload:
+      type: object
+      required: [image]
+      properties:
+        image:
+          type: string
+          description: The image file to analyze (multipart/form-data)
+    VisionParseResult:
+      type: object
       required:
-        - status
-
+        - username
+        - detectedIssue
+        - severity
+        - timestamp
+      properties:
+        username:
+          type: string
+        detectedIssue:
+          type: string
+        severity:
+          type: string
+          enum: [Critical, High, Medium, Low]
+        timestamp:
+          type: string
