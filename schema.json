@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://proxies.sx/partner/schema/lead.json",
+  "title": "PartnerLead",
+  "description": "A single intelligence lead — proxies.sx Partner Integration spec v1.0",
+  "type": "object",
+  "required": [
+    "lead_id",
+    "captured_at",
+    "source",
+    "source_url",
+    "signal_strength",
+    "need",
+    "evidence_quote",
+    "contact",
+    "partner_id"
+  ],
+  "properties": {
+    "lead_id": {
+      "type": "string",
+      "description": "SHA-256 first 16 hex chars of 'source_url|handle'. Stable, idempotent identifier.",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "captured_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 UTC timestamp of lead compilation."
+    },
+    "source": {
+      "type": "string",
+      "description": "Platform or channel name (e.g. 'Reddit', 'Twitter / X', 'BlackHatWorld')."
+    },
+    "source_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Canonical URL of the originating post."
+    },
+    "signal_strength": {
+      "type": "string",
+      "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"],
+      "description": "Severity of the detected proxy issue."
+    },
+    "need": {
+      "type": "string",
+      "description": "One-sentence technical description of the reported problem."
+    },
+    "evidence_quote": {
+      "type": "string",
+      "description": "Supporting evidence or direct technical notes from the source."
+    },
+    "contact": {
+      "type": "object",
+      "required": ["handle", "platform"],
+      "properties": {
+        "handle": {
+          "type": "string",
+          "description": "Un-anonymized public forum handle."
+        },
+        "platform": {
+          "type": "string",
+          "description": "Platform where the handle was observed."
+        }
+      },
+      "additionalProperties": false
+    },
+    "partner_id": {
+      "type": "string",
+      "const": "proxies.sx",
+      "description": "Partner identifier — always 'proxies.sx'."
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "ManifestBatch": {
+      "type": "object",
+      "required": ["batch_id", "filename", "compiled_at", "lead_count", "sha256"],
+      "properties": {
+        "batch_id":    { "type": "string" },
+        "filename":    { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{6}Z\\.json$" },
+        "compiled_at": { "type": "string", "format": "date-time" },
+        "lead_count":  { "type": "integer", "minimum": 0 },
+        "sha256":      { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "LeadManifest": {
+      "type": "object",
+      "required": ["schema_version", "partner_id", "generated_at", "total_leads", "batches"],
+      "properties": {
+        "schema_version": { "type": "string", "const": "1.0" },
+        "partner_id":     { "type": "string", "const": "proxies.sx" },
+        "generated_at":   { "type": "string", "format": "date-time" },
+        "total_leads":    { "type": "integer", "minimum": 0 },
+        "batches":        { "type": "array", "items": { "$ref": "#/$defs/ManifestBatch" } }
+      }
+    }
+  }
+}

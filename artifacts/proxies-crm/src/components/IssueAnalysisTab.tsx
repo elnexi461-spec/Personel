@@ -61,6 +61,7 @@ export function IssueAnalysisTab() {
     queue,
     batchReports,
     history,
+    manifest,
     checkDuplicate,
     addToQueue,
     removeFromQueue,
@@ -71,6 +72,9 @@ export function IssueAnalysisTab() {
     exportHistoryJson,
     exportHistoryExcel,
     exportHistoryDocx,
+    exportManifest,
+    exportSkillMd,
+    exportSchemaJson,
     clearHistory,
     deleteHistoryRecord,
     importFromJson,
@@ -897,6 +901,71 @@ export function IssueAnalysisTab() {
             });
           }}
         />
+
+        {/* ── Partner Feed Manifest ── */}
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <div className="h-2 w-2 rounded-full bg-emerald-400" />
+            <h3 className="text-sm font-semibold text-zinc-100">Partner Feed</h3>
+            <span className="ml-auto rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-400 font-mono">
+              proxies.sx · spec v1.0
+            </span>
+          </div>
+
+          <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-md bg-zinc-800/70 p-2">
+              <p className="text-lg font-bold text-emerald-400">{manifest.total_leads}</p>
+              <p className="text-[11px] text-zinc-500 mt-0.5">Total Leads</p>
+            </div>
+            <div className="rounded-md bg-zinc-800/70 p-2">
+              <p className="text-lg font-bold text-zinc-200">{manifest.batches.length}</p>
+              <p className="text-[11px] text-zinc-500 mt-0.5">Batches</p>
+            </div>
+            <div className="rounded-md bg-zinc-800/70 p-2">
+              <p className="text-[11px] font-mono font-bold text-zinc-300 truncate pt-1">
+                {manifest.batches.length > 0
+                  ? manifest.batches[manifest.batches.length - 1].filename.replace(".json", "")
+                  : "—"}
+              </p>
+              <p className="text-[11px] text-zinc-500 mt-0.5">Last Batch</p>
+            </div>
+          </div>
+
+          <p className="mb-3 text-[11px] text-zinc-500 leading-relaxed">
+            Each compilation automatically downloads a ISO-8601 named batch file in the
+            PartnerLead format and pushes it to the API server's <code className="text-zinc-400">/leads/</code> folder.
+          </p>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={exportManifest}
+              className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
+            >
+              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              manifest.json
+            </button>
+            <button
+              onClick={exportSkillMd}
+              className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
+            >
+              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+              skill.md
+            </button>
+            <button
+              onClick={exportSchemaJson}
+              className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
+            >
+              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+              </svg>
+              schema.json
+            </button>
+          </div>
+        </div>
       </div>
     </>
   );

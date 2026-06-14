@@ -1,6 +1,41 @@
 import { useState, useCallback, useEffect } from "react";
 
 const HISTORY_KEY = "proxies-sx-compiled-history";
+const MANIFEST_KEY = "proxies-sx-manifest";
+
+// ── Partner Integration Constants ───────────────────────────────────────────
+export const PARTNER_ID = "proxies.sx" as const;
+
+export type SignalStrength = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+
+/** Strict partner-feed lead object (proxies.sx Partner Integration spec v1.0) */
+export interface PartnerLead {
+  lead_id: string;           // SHA-256[0:16] of source_url|handle
+  captured_at: string;       // ISO 8601 UTC
+  source: string;            // Platform name
+  source_url: string;        // Canonical source URL
+  signal_strength: SignalStrength;
+  need: string;              // One-sentence technical problem description
+  evidence_quote: string;    // Supporting evidence / technical notes
+  contact: { handle: string; platform: string };
+  partner_id: typeof PARTNER_ID;
+}
+
+export interface ManifestBatch {
+  batch_id: string;
+  filename: string;
+  compiled_at: string;
+  lead_count: number;
+  sha256: string;
+}
+
+export interface LeadManifest {
+  schema_version: "1.0";
+  partner_id: typeof PARTNER_ID;
+  generated_at: string;
+  total_leads: number;
+  batches: ManifestBatch[];
+}
 
 export interface StagedIssue {
   id: string;
@@ -80,6 +115,134 @@ export async function hashFile(file: File): Promise<string> {
     .join("");
 }
 
+// ── Partner-schema helpers ───────────────────────────────────────────────────
+
+function severityToSignal(s: string): SignalStrength {
+  const l = s.toLowerCase();
+  if (l === "critical") return "CRITICAL";
+  if (l === "high")     return "HIGH";
+  if (l === "low")      return "LOW";
+  return "MEDIUM";
+}
+
+async function computeLeadId(sourceUrl: string, handle: string): Promise<string> {
+  const data = new TextEncoder().encode(`${sourceUrl}|${handle}`);
+  const buf  = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
+}
+
+async function sha256Hex(content: string): Promise<string> {
+  const data = new TextEncoder().encode(content);
+  const buf  = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function reportToPartnerLead(r: CompiledReport): Promise<PartnerLead> {
+  return {
+    lead_id:         await computeLeadId(r.sourceUrl, r.clientRef),
+    captured_at:     r.compiledAt,
+    source:          r.platform,
+    source_url:      r.sourceUrl,
+    signal_strength: severityToSignal(r.severity),
+    need:            r.description,
+    evidence_quote:  r.technicalNotes.trim() || r.description,
+    contact:         { handle: r.clientRef, platform: r.platform },
+    partner_id:      PARTNER_ID,
+  };
+}
+
+function isoFilename(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return (
+    `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}` +
+    `T${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z.json`
+  );
+}
+
+function loadManifest(): LeadManifest {
+  try {
+    const raw = localStorage.getItem(MANIFEST_KEY);
+    if (raw) return JSON.parse(raw) as LeadManifest;
+  } catch { /* ignore */ }
+  return { schema_version: "1.0", partner_id: PARTNER_ID, generated_at: new Date().toISOString(), total_leads: 0, batches: [] };
+}
+
+function downloadBlob(content: string, filename: string, mime = "application/json;charset=utf-8;"): void {
+  const blob = new Blob([content], { type: mime });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement("a");
+  a.setAttribute("href", url);
+  a.setAttribute("download", filename);
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ── Static spec assets ───────────────────────────────────────────────────────
+
+const SKILL_MD = `# proxies.sx Partner Integration Feed
+
+## Purpose
+Structured lead intelligence exported from the proxies.sx CRM Dashboard.
+Leads represent proxy-service pain points captured from public forums and social channels.
+
+## Schema (v1.0)
+
+| Field | Type | Description |
+|-------|------|-------------|
+| \`lead_id\` | string | SHA-256[0:16] of \`source_url|handle\` — stable, idempotent |
+| \`captured_at\` | ISO 8601 | UTC compilation timestamp |
+| \`source\` | string | Platform name (e.g. Reddit, Twitter / X) |
+| \`source_url\` | string (URI) | Canonical URL of the originating post |
+| \`signal_strength\` | enum | \`CRITICAL\` / \`HIGH\` / \`MEDIUM\` / \`LOW\` |
+| \`need\` | string | One-sentence technical summary of the problem |
+| \`evidence_quote\` | string | Supporting technical notes or evidence |
+| \`contact.handle\` | string | Un-anonymized public forum handle |
+| \`contact.platform\` | string | Platform of the contact |
+| \`partner_id\` | const | Always \`"proxies.sx"\` |
+
+## Compliance
+- Only publicly-visible forum handles are collected — no private PII.
+- \`lead_id\` is a deterministic hash; it does not encode PII.
+- All leads originate from public posts and open forums.
+
+## File Convention
+Batch files in \`/leads/\` use ISO-8601 naming: \`YYYY-MM-DDTHHMMSSZ.json\`
+
+## Manifest
+\`manifest.json\` is auto-updated on every compilation.
+It lists all batches with filenames, lead counts, and sha256 checksums.
+`;
+
+const SCHEMA_JSON = JSON.stringify({
+  $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://proxies.sx/partner/schema/lead.json",
+  title: "PartnerLead",
+  description: "Single intelligence lead — proxies.sx Partner Integration spec v1.0",
+  type: "object",
+  required: ["lead_id","captured_at","source","source_url","signal_strength","need","evidence_quote","contact","partner_id"],
+  properties: {
+    lead_id:         { type: "string", description: "SHA-256 first 16 hex chars of source_url|handle.", pattern: "^[0-9a-f]{16}$" },
+    captured_at:     { type: "string", format: "date-time", description: "ISO 8601 UTC timestamp." },
+    source:          { type: "string", description: "Platform or channel name." },
+    source_url:      { type: "string", format: "uri",  description: "Canonical URL of originating post." },
+    signal_strength: { type: "string", enum: ["CRITICAL","HIGH","MEDIUM","LOW"], description: "Issue severity." },
+    need:            { type: "string", description: "One-sentence technical problem description." },
+    evidence_quote:  { type: "string", description: "Supporting evidence or technical notes." },
+    contact: {
+      type: "object", required: ["handle","platform"],
+      properties: {
+        handle:   { type: "string", description: "Un-anonymized public handle." },
+        platform: { type: "string", description: "Platform of the contact." },
+      },
+      additionalProperties: false,
+    },
+    partner_id: { type: "string", const: "proxies.sx", description: "Always 'proxies.sx'." },
+  },
+  additionalProperties: false,
+}, null, 2);
+
 const CSV_COLUMNS = [
   "reportId",
   "clientRef",
@@ -110,9 +273,11 @@ export function useIssueCompiler() {
   const [queue, setQueue] = useState<StagedIssue[]>([]);
   const [batchReports, setBatchReports] = useState<CompiledReport[] | null>(null);
   const [history, setHistory] = useState<CompiledReport[]>(() => loadHistory());
+  const [manifest, setManifest] = useState<LeadManifest>(() => loadManifest());
 
   useEffect(() => {
     setHistory(loadHistory());
+    setManifest(loadManifest());
   }, []);
 
   const persistHistory = useCallback((updated: CompiledReport[]) => {
@@ -123,6 +288,59 @@ export function useIssueCompiler() {
       // storage quota exceeded — fail silently
     }
   }, []);
+
+  const persistManifest = useCallback((updated: LeadManifest) => {
+    setManifest(updated);
+    try { localStorage.setItem(MANIFEST_KEY, JSON.stringify(updated)); } catch { }
+  }, []);
+
+  // ── Auto-export to partner format on every compilation ───────────────────
+  useEffect(() => {
+    if (!batchReports || batchReports.length === 0) return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const leads  = await Promise.all(batchReports.map(reportToPartnerLead));
+        const now    = new Date();
+        const fname  = isoFilename(now);
+        const json   = JSON.stringify(leads, null, 2);
+        const chksum = await sha256Hex(json);
+
+        if (cancelled) return;
+
+        downloadBlob(json, fname);
+
+        const current = loadManifest();
+        const updated: LeadManifest = {
+          ...current,
+          generated_at: now.toISOString(),
+          total_leads: current.total_leads + leads.length,
+          batches: [
+            ...current.batches,
+            {
+              batch_id:    batchReports[0].reportId,
+              filename:    fname,
+              compiled_at: batchReports[0].compiledAt,
+              lead_count:  leads.length,
+              sha256:      chksum,
+            },
+          ],
+        };
+        persistManifest(updated);
+
+        // Push to API server (writes /leads/ + optional git push) — non-fatal
+        const base = (import.meta.env.BASE_URL as string) ?? "/";
+        void fetch(`${base}api/push-leads`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: fname, leads }),
+        }).catch(() => {});
+      } catch { /* ignore */ }
+    })();
+
+    return () => { cancelled = true; };
+  }, [batchReports, persistManifest]);
 
   const checkDuplicate = useCallback(
     (url: string, imageHash: string | null): DuplicateCheckResult => {
@@ -511,10 +729,23 @@ export function useIssueCompiler() {
     });
   }, []);
 
+  const exportManifest = useCallback(() => {
+    downloadBlob(JSON.stringify(loadManifest(), null, 2), "manifest.json");
+  }, []);
+
+  const exportSkillMd = useCallback(() => {
+    downloadBlob(SKILL_MD, "skill.md", "text/markdown;charset=utf-8;");
+  }, []);
+
+  const exportSchemaJson = useCallback(() => {
+    downloadBlob(SCHEMA_JSON, "schema.json");
+  }, []);
+
   return {
     queue,
     batchReports,
     history,
+    manifest,
     checkDuplicate,
     addToQueue,
     removeFromQueue,
@@ -525,6 +756,9 @@ export function useIssueCompiler() {
     exportHistoryJson,
     exportHistoryExcel,
     exportHistoryDocx,
+    exportManifest,
+    exportSkillMd,
+    exportSchemaJson,
     clearHistory,
     deleteHistoryRecord,
     importFromJson,
