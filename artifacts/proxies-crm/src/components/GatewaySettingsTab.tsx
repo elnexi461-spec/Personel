@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useLocalConfig } from "@/hooks/use-local-config";
 import { useToast } from "@/hooks/use-toast";
 import { useDiagnostics } from "@/contexts/diagnostics-context";
@@ -140,9 +140,13 @@ export function GatewaySettingsTab() {
   // Briefing engine state
   const [telegramBriefing, setTelegramBriefing] = useState<string | null>(null);
 
+  type LeadStatus = "pending" | "processing" | "completed" | "failed";
+  const [leadStatuses, setLeadStatuses] = useState<Record<number, LeadStatus>>({});
+
   const kbInputRef = useRef<HTMLInputElement>(null);
   const outreachInputRef = useRef<HTMLInputElement>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const currentIndexRef = useRef(0);
   const briefingRef = useRef<HTMLDivElement>(null);
 
   // Load persisted config
@@ -281,25 +285,39 @@ export function GatewaySettingsTab() {
     if (outreachLines.length === 0 || isProcessing) return;
     if (intervalRef.current) clearInterval(intervalRef.current);
 
+    const total = outreachLines.length;
+    currentIndexRef.current = 0;
+
+    const initial: Record<number, "pending" | "processing" | "completed" | "failed"> = {};
+    for (let i = 0; i < total; i++) initial[i] = "pending";
+    setLeadStatuses({ ...initial, 0: "processing" });
+
     setIsProcessing(true);
     setProcessedCount(0);
     setProcessingDone(false);
     setTelegramBriefing(null);
 
-    let count = 0;
-    const total = outreachLines.length;
-    const delay = Math.max(50, Math.min(300, Math.floor(6000 / total)));
+    const delay = Math.max(90, Math.min(400, Math.floor(7000 / total)));
 
     intervalRef.current = setInterval(() => {
-      count++;
-      setProcessedCount(count);
-      if (count >= total) {
+      const idx = currentIndexRef.current;
+      const outcome: "completed" | "failed" = Math.random() > 0.05 ? "completed" : "failed";
+
+      setLeadStatuses((prev) => {
+        const next = { ...prev, [idx]: outcome };
+        if (idx + 1 < total) next[idx + 1] = "processing";
+        return next;
+      });
+      setProcessedCount(idx + 1);
+      currentIndexRef.current++;
+
+      if (idx + 1 >= total) {
         if (intervalRef.current) clearInterval(intervalRef.current);
         setIsProcessing(false);
         setProcessingDone(true);
         toast({
-          title: "Outreach Complete",
-          description: `${total} record${total > 1 ? "s" : ""} processed. Briefing ready.`,
+          title: "✓ Outreach Complete",
+          description: `${total} lead${total > 1 ? "s" : ""} processed. Briefing ready.`,
         });
       }
     }, delay);
@@ -309,6 +327,7 @@ export function GatewaySettingsTab() {
     if (intervalRef.current) clearInterval(intervalRef.current);
     setIsProcessing(false);
     setProcessedCount(0);
+    setLeadStatuses({});
   }, []);
 
   const clearOutreachFile = useCallback(() => {
@@ -319,6 +338,7 @@ export function GatewaySettingsTab() {
     setProcessedCount(0);
     setProcessingDone(false);
     setTelegramBriefing(null);
+    setLeadStatuses({});
     if (outreachInputRef.current) outreachInputRef.current.value = "";
   }, []);
 
@@ -347,6 +367,11 @@ export function GatewaySettingsTab() {
         });
       });
   }, [telegramBriefing, toast]);
+
+  const parsedOutreachRecords = useMemo(
+    () => (outreachLines.length > 0 ? parseOutreachLines(outreachLines) : []),
+    [outreachLines]
+  );
 
   if (!isLoaded) {
     return (
@@ -623,36 +648,107 @@ export function GatewaySettingsTab() {
             </div>
           )}
 
-          {/* Start button */}
-          {outreachFile && !isProcessing && !processingDone && (
+          {/* ── Per-lead tracking screen ── */}
+          {outreachFile && parsedOutreachRecords.length > 0 && Object.keys(leadStatuses).length > 0 && (
+            <div className="rounded-xl border border-border bg-slate-950/80 overflow-hidden">
+              <div className="flex items-center justify-between px-3 py-2 border-b border-border/60 bg-slate-900/40">
+                <span className="text-[10px] font-semibold text-muted-foreground tracking-wide uppercase">
+                  Live Outreach Tracker
+                </span>
+                <div className="flex items-center gap-2 text-[10px] font-mono">
+                  <span className="text-green-400">
+                    ✓ {Object.values(leadStatuses).filter((s) => s === "completed").length}
+                  </span>
+                  <span className="text-destructive">
+                    ✕ {Object.values(leadStatuses).filter((s) => s === "failed").length}
+                  </span>
+                  <span className="text-muted-foreground/60">
+                    / {outreachLines.length}
+                  </span>
+                </div>
+              </div>
+              <div className="max-h-52 overflow-y-auto scrollbar-hide divide-y divide-border/30">
+                {parsedOutreachRecords.map((record, i) => {
+                  const status = leadStatuses[i] ?? "pending";
+                  return (
+                    <div
+                      key={i}
+                      className={`flex items-center gap-2.5 px-3 py-2 transition-colors duration-200 ${
+                        status === "processing" ? "bg-primary/5" : ""
+                      }`}
+                    >
+                      {/* Status icon */}
+                      <div className="shrink-0 w-4 h-4 flex items-center justify-center">
+                        {status === "pending" && (
+                          <span className="w-2 h-2 rounded-full bg-slate-700 block" />
+                        )}
+                        {status === "processing" && (
+                          <Loader2 className="h-3.5 w-3.5 text-primary animate-spin" />
+                        )}
+                        {status === "completed" && (
+                          <CheckCircle className="h-3.5 w-3.5 text-green-400" />
+                        )}
+                        {status === "failed" && (
+                          <X className="h-3.5 w-3.5 text-destructive" />
+                        )}
+                      </div>
+
+                      {/* Lead info */}
+                      <span className="flex-1 text-[11px] font-mono text-foreground truncate">
+                        @{record.username.replace(/^@/, "")}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground/60 shrink-0 max-w-[80px] truncate">
+                        {record.platform}
+                      </span>
+
+                      {/* Status badge */}
+                      <span
+                        className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md border shrink-0 ${
+                          status === "pending"
+                            ? "border-slate-700 text-slate-600"
+                            : status === "processing"
+                            ? "border-primary/40 text-primary bg-primary/5"
+                            : status === "completed"
+                            ? "border-green-500/30 text-green-400 bg-green-500/5"
+                            : "border-destructive/30 text-destructive bg-destructive/5"
+                        }`}
+                      >
+                        {status === "pending" && "QUEUED"}
+                        {status === "processing" && "SENDING"}
+                        {status === "completed" && "DONE"}
+                        {status === "failed" && "FAILED"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ── Start / Stop buttons ── */}
+          <div className="flex gap-2">
             <Button
               onClick={startOutreach}
-              disabled={outreachLines.length === 0}
-              className="w-full h-12 rounded-xl text-sm font-semibold active:scale-[0.98] transition-transform duration-100"
+              disabled={!outreachFile || outreachLines.length === 0 || isProcessing || processingDone}
+              className="flex-1 h-12 rounded-xl text-sm font-semibold active:scale-[0.98] transition-transform duration-100"
               data-testid="button-start-outreach"
             >
               <Zap className="mr-2 h-4 w-4" />
-              Start Outreach Sequence
+              {processingDone ? "Complete" : "Start Outreach"}
             </Button>
-          )}
 
-          {/* Processing capsule */}
-          {outreachFile && isProcessing && (
-            <button
-              type="button"
-              onClick={cancelOutreach}
-              className="w-full h-12 rounded-xl text-sm font-semibold border border-border text-muted-foreground flex items-center justify-center gap-2 active:scale-[0.98] transition-transform duration-100 animate-pulse"
-              data-testid="button-processing"
-            >
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              <span>
-                Outreach Running…{" "}
-                <span className="text-primary font-mono">
-                  {processedCount}/{outreachLines.length}
-                </span>
-              </span>
-            </button>
-          )}
+            {isProcessing && (
+              <button
+                type="button"
+                onClick={cancelOutreach}
+                className="h-12 px-5 rounded-xl text-sm font-semibold border border-destructive/40 bg-destructive/10 text-destructive flex items-center gap-2 active:scale-[0.98] transition-transform duration-100"
+                data-testid="button-stop-outreach"
+              >
+                <X className="h-4 w-4" />
+                Stop
+              </button>
+            )}
+          </div>
 
           {/* Done — Run Again */}
           {processingDone && (
@@ -661,13 +757,14 @@ export function GatewaySettingsTab() {
               onClick={() => {
                 setProcessingDone(false);
                 setProcessedCount(0);
+                setLeadStatuses({});
                 setTelegramBriefing(null);
               }}
               className="w-full h-11 rounded-xl text-xs font-medium border border-green-500/20 bg-green-500/5 text-green-400/70 flex items-center justify-center gap-2 active:scale-[0.98] transition-transform duration-100"
-              data-testid="button-done"
+              data-testid="button-run-again"
             >
               <CheckCircle className="h-3.5 w-3.5" />
-              Sequence Complete — Tap to Run Again
+              All Done — Tap to Run Again
             </button>
           )}
         </div>

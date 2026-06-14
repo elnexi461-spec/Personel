@@ -69,6 +69,8 @@ export function IssueAnalysisTab() {
     exportBatchCsv,
     exportHistoryCsv,
     exportHistoryJson,
+    exportHistoryExcel,
+    exportHistoryDocx,
     clearHistory,
     deleteHistoryRecord,
     importFromJson,
@@ -733,6 +735,30 @@ export function IssueAnalysisTab() {
                     data-testid="button-export-history-csv"
                   >
                     <Download className="h-3 w-3" /> CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void exportHistoryExcel();
+                      toast({ title: "Generating Excel…", description: "Duplicates removed automatically." });
+                    }}
+                    className="text-[10px] text-emerald-400/80 hover:text-emerald-400 flex items-center gap-1 active:scale-90 transition-transform duration-100 px-2 py-1 rounded-lg border border-emerald-500/30"
+                    title="Download de-duplicated Excel spreadsheet"
+                    data-testid="button-export-history-excel"
+                  >
+                    <Download className="h-3 w-3" /> XLS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void exportHistoryDocx();
+                      toast({ title: "Generating Word Doc…", description: "Duplicates removed automatically." });
+                    }}
+                    className="text-[10px] text-blue-400/80 hover:text-blue-400 flex items-center gap-1 active:scale-90 transition-transform duration-100 px-2 py-1 rounded-lg border border-blue-500/30"
+                    title="Download de-duplicated Word document"
+                    data-testid="button-export-history-docx"
+                  >
+                    <Download className="h-3 w-3" /> DOC
                   </button>
 
                   {/* ── Clear History (two-step confirm) ── */}

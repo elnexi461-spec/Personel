@@ -279,6 +279,202 @@ export function useIssueCompiler() {
     URL.revokeObjectURL(objectUrl);
   }, [history]);
 
+  const exportHistoryExcel = useCallback(async () => {
+    if (history.length === 0) return;
+
+    const seen = new Set<string>();
+    const deduped = history.filter((r) => {
+      if (seen.has(r.reportId)) return false;
+      seen.add(r.reportId);
+      return true;
+    });
+
+    const XLSX = await import("xlsx");
+
+    const rows = deduped.map((r) => ({
+      "Report ID": r.reportId.slice(0, 8),
+      "Username": r.clientRef,
+      "Source URL": r.sourceUrl,
+      "Platform": r.platform,
+      "Category": r.category,
+      "Severity": r.severity,
+      "Description": r.description,
+      "Technical Notes": r.technicalNotes,
+      "Screenshot": r.screenshotFilename ?? "",
+      "Compiled At": new Date(r.compiledAt).toLocaleString(),
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws["!cols"] = [
+      { wch: 12 }, { wch: 20 }, { wch: 45 }, { wch: 18 },
+      { wch: 18 }, { wch: 12 }, { wch: 50 }, { wch: 40 },
+      { wch: 25 }, { wch: 22 },
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Leads");
+
+    const out = XLSX.write(wb, { bookType: "xlsx", type: "array" }) as ArrayBuffer;
+    const blob = new Blob([out], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const dateStr = new Date().toISOString().split("T")[0];
+    link.setAttribute("href", objectUrl);
+    link.setAttribute("download", `proxies-sx-leads-${dateStr}.xlsx`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
+  }, [history]);
+
+  const exportHistoryDocx = useCallback(async () => {
+    if (history.length === 0) return;
+
+    const seen = new Set<string>();
+    const deduped = history.filter((r) => {
+      if (seen.has(r.reportId)) return false;
+      seen.add(r.reportId);
+      return true;
+    });
+
+    const {
+      Document,
+      Packer,
+      Paragraph,
+      Table,
+      TableRow,
+      TableCell,
+      TextRun,
+      HeadingLevel,
+      WidthType,
+      AlignmentType,
+    } = await import("docx");
+
+    const HEADERS = ["#", "Username", "Source URL", "Platform", "Severity", "Description", "Compiled At"];
+    const WIDTHS =  [500, 1400, 2800, 1300, 1000, 3200, 1800];
+
+    const makeCell = (text: string, bold = false, isHeader = false) =>
+      new TableCell({
+        width: { size: WIDTHS[0], type: WidthType.DXA },
+        shading: isHeader ? { fill: "0f172a" } : undefined,
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.LEFT,
+            children: [
+              new TextRun({
+                text,
+                bold,
+                size: isHeader ? 18 : 16,
+                color: isHeader ? "94a3b8" : "e2e8f0",
+                font: "Calibri",
+              }),
+            ],
+          }),
+        ],
+      });
+
+    const headerRow = new TableRow({
+      tableHeader: true,
+      children: HEADERS.map((h, i) =>
+        new TableCell({
+          width: { size: WIDTHS[i], type: WidthType.DXA },
+          shading: { fill: "0f172a" },
+          children: [
+            new Paragraph({
+              children: [
+                new TextRun({ text: h, bold: true, size: 18, color: "38bdf8", font: "Calibri" }),
+              ],
+            }),
+          ],
+        })
+      ),
+    });
+
+    const dataRows = deduped.map((r, i) => {
+      const cells = [
+        String(i + 1),
+        r.clientRef,
+        r.sourceUrl,
+        r.platform,
+        r.severity,
+        r.description,
+        new Date(r.compiledAt).toLocaleString(),
+      ];
+      return new TableRow({
+        children: cells.map((text, ci) =>
+          new TableCell({
+            width: { size: WIDTHS[ci], type: WidthType.DXA },
+            shading: { fill: i % 2 === 0 ? "1e293b" : "0f172a" },
+            children: [
+              new Paragraph({
+                children: [
+                  new TextRun({ text: String(text ?? ""), size: 16, color: "cbd5e1", font: "Calibri" }),
+                ],
+              }),
+            ],
+          })
+        ),
+      });
+    });
+
+    const dateStr = new Date().toLocaleDateString("en-GB", {
+      day: "2-digit", month: "short", year: "numeric",
+    });
+
+    const doc = new Document({
+      sections: [
+        {
+          children: [
+            new Paragraph({
+              heading: HeadingLevel.HEADING_1,
+              children: [
+                new TextRun({
+                  text: "proxies.sx — Lead Intelligence Report",
+                  bold: true, size: 40, color: "0f172a", font: "Calibri",
+                }),
+              ],
+            }),
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: `Generated: ${dateStr}   ·   Total Leads: ${deduped.length}   ·   Duplicates Removed: ${history.length - deduped.length}`,
+                  size: 20, color: "64748b", font: "Calibri",
+                }),
+              ],
+            }),
+            new Paragraph({ children: [new TextRun({ text: "" })] }),
+            new Table({
+              rows: [headerRow, ...dataRows],
+              width: { size: 100, type: WidthType.PERCENTAGE },
+            }),
+            new Paragraph({ children: [new TextRun({ text: "" })] }),
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: "CONFIDENTIAL — proxies.sx CRM Export",
+                  size: 16, color: "94a3b8", italics: true, font: "Calibri",
+                }),
+              ],
+            }),
+          ],
+        },
+      ],
+    });
+
+    const blob = await Packer.toBlob(doc);
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const fileDateStr = new Date().toISOString().split("T")[0];
+    link.setAttribute("href", objectUrl);
+    link.setAttribute("download", `proxies-sx-leads-${fileDateStr}.docx`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
+  }, [history]);
+
   const clearHistory = useCallback(() => {
     setHistory([]);
     setBatchReports(null);
@@ -327,6 +523,8 @@ export function useIssueCompiler() {
     exportBatchCsv,
     exportHistoryCsv,
     exportHistoryJson,
+    exportHistoryExcel,
+    exportHistoryDocx,
     clearHistory,
     deleteHistoryRecord,
     importFromJson,
