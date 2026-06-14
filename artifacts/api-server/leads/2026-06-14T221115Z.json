@@ -1,5 +1,19 @@
 [
   {
+    "lead_id": "c7ed1f7219b816ed",
+    "captured_at": "2026-06-14T22:44:59.781Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/ProxyEngineering/s/wFZwqid2iu",
+    "signal_strength": "LOW",
+    "need": "User seeking rotating proxy service with sessions under 4 hours and 5TB/month bandwidth within $100/month budget",
+    "evidence_quote": "Vision AI parsed at 2023-12-20T23:44:00Z",
+    "contact": {
+      "handle": "Parking-Aside2877",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
     "lead_id": "1330818d2131d615",
     "captured_at": "2026-06-14T18:11:02.571Z",
     "source": "Reddit",
