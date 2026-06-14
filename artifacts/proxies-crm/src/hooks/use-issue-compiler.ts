@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from "react";
 
 const HISTORY_KEY = "proxies-sx-compiled-history";
 const MANIFEST_KEY = "proxies-sx-manifest";
+const PUBLISHED_IDS_KEY = "proxies-sx-published-lead-ids";
 
 // ── Partner Integration Constants ───────────────────────────────────────────
 export const PARTNER_ID = "elbadoo461@gmail.com" as const;
@@ -167,6 +168,23 @@ function loadManifest(): LeadManifest {
   return { schema_version: "1.0", partner_id: PARTNER_ID, generated_at: new Date().toISOString(), total_leads: 0, batches: [] };
 }
 
+function loadPublishedIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(PUBLISHED_IDS_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) return new Set(parsed as string[]);
+    }
+  } catch { /* ignore */ }
+  return new Set();
+}
+
+function persistPublishedIds(ids: Set<string>): void {
+  try {
+    localStorage.setItem(PUBLISHED_IDS_KEY, JSON.stringify([...ids]));
+  } catch { /* ignore */ }
+}
+
 function downloadBlob(content: string, filename: string, mime = "application/json;charset=utf-8;"): void {
   const blob = new Blob([content], { type: mime });
   const url  = URL.createObjectURL(blob);
@@ -299,10 +317,11 @@ export function useIssueCompiler() {
   // explicitly confirms and publishes. Nothing is sent automatically.
   const [stagingLeads, setStagingLeads] = useState<PartnerLead[]>([]);
 
+
   // ── History Sync: populate staging from existing localStorage history ─────
   // Runs on mount and whenever history changes (e.g. after a new compilation).
   // Converts CompiledReport[] → PartnerLead[] and merges into staging,
-  // deduplicating by lead_id so re-renders never create duplicates.
+  // skipping any leads that have already been published.
   useEffect(() => {
     if (history.length === 0) return;
     let cancelled = false;
@@ -311,9 +330,12 @@ export function useIssueCompiler() {
       try {
         const converted = await Promise.all(history.map(reportToPartnerLead));
         if (cancelled) return;
+        const alreadyPublished = loadPublishedIds();
         setStagingLeads((prev) => {
           const existing = new Set(prev.map((l) => l.lead_id));
-          const fresh = converted.filter((l) => !existing.has(l.lead_id));
+          const fresh = converted.filter(
+            (l) => !existing.has(l.lead_id) && !alreadyPublished.has(l.lead_id)
+          );
           if (fresh.length === 0) return prev;
           return [...prev, ...fresh];
         });
@@ -770,7 +792,11 @@ export function useIssueCompiler() {
     };
     persistManifest(updated);
 
-    // 3. POST to API server → writes /leads/{fname} + attempts git push
+    // 3. Mark these lead_ids as published so they never re-appear in staging
+    const newPublishedIds = new Set([...loadPublishedIds(), ...stagingLeads.map((l) => l.lead_id)]);
+    persistPublishedIds(newPublishedIds);
+
+    // 4. POST to API server → writes /leads/{fname} + attempts git push
     const base = (import.meta.env.BASE_URL as string) ?? "/";
     try {
       const resp = await fetch(`${base}api/push-leads`, {
