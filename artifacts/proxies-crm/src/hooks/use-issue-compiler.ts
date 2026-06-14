@@ -294,53 +294,34 @@ export function useIssueCompiler() {
     try { localStorage.setItem(MANIFEST_KEY, JSON.stringify(updated)); } catch { }
   }, []);
 
-  // ── Auto-export to partner format on every compilation ───────────────────
+  // ── Staging queue (PartnerLead[]) ─────────────────────────────────────────
+  // Compiled reports and manually uploaded leads sit here until the user
+  // explicitly confirms and publishes. Nothing is sent automatically.
+  const [stagingLeads, setStagingLeads] = useState<PartnerLead[]>([]);
+
+  // ── History Sync: populate staging from existing localStorage history ─────
+  // Runs on mount and whenever history changes (e.g. after a new compilation).
+  // Converts CompiledReport[] → PartnerLead[] and merges into staging,
+  // deduplicating by lead_id so re-renders never create duplicates.
   useEffect(() => {
-    if (!batchReports || batchReports.length === 0) return;
+    if (history.length === 0) return;
     let cancelled = false;
 
     (async () => {
       try {
-        const leads  = await Promise.all(batchReports.map(reportToPartnerLead));
-        const now    = new Date();
-        const fname  = isoFilename(now);
-        const json   = JSON.stringify(leads, null, 2);
-        const chksum = await sha256Hex(json);
-
+        const converted = await Promise.all(history.map(reportToPartnerLead));
         if (cancelled) return;
-
-        downloadBlob(json, fname);
-
-        const current = loadManifest();
-        const updated: LeadManifest = {
-          ...current,
-          generated_at: now.toISOString(),
-          total_leads: current.total_leads + leads.length,
-          batches: [
-            ...current.batches,
-            {
-              batch_id:    batchReports[0].reportId,
-              filename:    fname,
-              compiled_at: batchReports[0].compiledAt,
-              lead_count:  leads.length,
-              sha256:      chksum,
-            },
-          ],
-        };
-        persistManifest(updated);
-
-        // Push to API server (writes /leads/ + optional git push) — non-fatal
-        const base = (import.meta.env.BASE_URL as string) ?? "/";
-        void fetch(`${base}api/push-leads`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ filename: fname, leads }),
-        }).catch(() => {});
+        setStagingLeads((prev) => {
+          const existing = new Set(prev.map((l) => l.lead_id));
+          const fresh = converted.filter((l) => !existing.has(l.lead_id));
+          if (fresh.length === 0) return prev;
+          return [...prev, ...fresh];
+        });
       } catch { /* ignore */ }
     })();
 
     return () => { cancelled = true; };
-  }, [batchReports, persistManifest]);
+  }, [history]);
 
   const checkDuplicate = useCallback(
     (url: string, imageHash: string | null): DuplicateCheckResult => {
@@ -741,11 +722,128 @@ export function useIssueCompiler() {
     downloadBlob(SCHEMA_JSON, "schema.json");
   }, []);
 
+  // ── Staging management ────────────────────────────────────────────────────
+
+  const addToStaging = useCallback((leads: PartnerLead[]) => {
+    setStagingLeads((prev) => {
+      const existing = new Set(prev.map((l) => l.lead_id));
+      const fresh = leads.filter((l) => !existing.has(l.lead_id));
+      if (fresh.length === 0) return prev;
+      return [...prev, ...fresh];
+    });
+  }, []);
+
+  const removeFromStaging = useCallback((leadId: string) => {
+    setStagingLeads((prev) => prev.filter((l) => l.lead_id !== leadId));
+  }, []);
+
+  const clearStaging = useCallback(() => setStagingLeads([]), []);
+
+  /** Full publish pipeline — only called after explicit user confirmation. */
+  const publishStagedLeads = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    if (stagingLeads.length === 0) return { ok: false, message: "No staged leads to publish." };
+
+    const now    = new Date();
+    const fname  = isoFilename(now);
+    const json   = JSON.stringify(stagingLeads, null, 2);
+    const chksum = await sha256Hex(json);
+
+    // 1. Download the ISO-8601 named batch file locally
+    downloadBlob(json, fname);
+
+    // 2. Append-only manifest update
+    const current = loadManifest();
+    const updated: LeadManifest = {
+      ...current,
+      generated_at: now.toISOString(),
+      total_leads:  current.total_leads + stagingLeads.length,
+      batches: [
+        ...current.batches,
+        {
+          batch_id:    crypto.randomUUID(),
+          filename:    fname,
+          compiled_at: now.toISOString(),
+          lead_count:  stagingLeads.length,
+          sha256:      chksum,
+        },
+      ],
+    };
+    persistManifest(updated);
+
+    // 3. POST to API server → writes /leads/{fname} + attempts git push
+    const base = (import.meta.env.BASE_URL as string) ?? "/";
+    try {
+      const resp = await fetch(`${base}api/push-leads`, {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ filename: fname, leads: stagingLeads }),
+      });
+      const data = (await resp.json()) as { ok: boolean; git: { pushed: boolean; message: string } };
+      setStagingLeads([]);
+      return {
+        ok:      true,
+        message: data.git?.pushed
+          ? `Published ${stagingLeads.length} leads and pushed to GitHub (${fname}).`
+          : `Published ${stagingLeads.length} leads locally. Git: ${data.git?.message ?? "no remote"}.`,
+      };
+    } catch (err) {
+      // File was already downloaded; clear staging anyway
+      setStagingLeads([]);
+      return {
+        ok:      false,
+        message: `File saved locally, but API push failed: ${err instanceof Error ? err.message : "unknown error"}.`,
+      };
+    }
+  }, [stagingLeads, persistManifest]);
+
+  // ── PartnerLead JSON upload validation ────────────────────────────────────
+
+  const VALID_SIGNALS = new Set<string>(["CRITICAL", "HIGH", "MEDIUM", "LOW"]);
+
+  const validatePartnerLeads = useCallback(
+    (raw: unknown): { valid: PartnerLead[]; invalid: number } => {
+      if (!Array.isArray(raw)) return { valid: [], invalid: 0 };
+      const valid: PartnerLead[] = [];
+      let invalid = 0;
+      for (const item of raw as unknown[]) {
+        if (
+          item !== null &&
+          typeof item === "object" &&
+          typeof (item as Record<string, unknown>).lead_id        === "string" &&
+          typeof (item as Record<string, unknown>).captured_at    === "string" &&
+          typeof (item as Record<string, unknown>).source         === "string" &&
+          typeof (item as Record<string, unknown>).source_url     === "string" &&
+          typeof (item as Record<string, unknown>).signal_strength === "string" &&
+          VALID_SIGNALS.has((item as Record<string, unknown>).signal_strength as string) &&
+          typeof (item as Record<string, unknown>).need           === "string" &&
+          typeof (item as Record<string, unknown>).evidence_quote === "string" &&
+          typeof (item as Record<string, unknown>).partner_id     === "string" &&
+          typeof (item as Record<string, unknown>).contact        === "object" &&
+          (item as Record<string, unknown>).contact !== null &&
+          typeof ((item as Record<string, unknown>).contact as Record<string, unknown>).handle   === "string" &&
+          typeof ((item as Record<string, unknown>).contact as Record<string, unknown>).platform === "string"
+        ) {
+          valid.push(item as PartnerLead);
+        } else {
+          invalid++;
+        }
+      }
+      return { valid, invalid };
+    },
+    []
+  );
+
   return {
     queue,
     batchReports,
     history,
     manifest,
+    stagingLeads,
+    addToStaging,
+    removeFromStaging,
+    clearStaging,
+    publishStagedLeads,
+    validatePartnerLeads,
     checkDuplicate,
     addToQueue,
     removeFromQueue,

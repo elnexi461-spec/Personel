@@ -62,6 +62,12 @@ export function IssueAnalysisTab() {
     batchReports,
     history,
     manifest,
+    stagingLeads,
+    addToStaging,
+    removeFromStaging,
+    clearStaging,
+    publishStagedLeads,
+    validatePartnerLeads,
     checkDuplicate,
     addToQueue,
     removeFromQueue,
@@ -106,8 +112,14 @@ export function IssueAnalysisTab() {
   const [cellFilter, setCellFilter] = useState<CellFilter | null>(null);
   const [dismissVersion, setDismissVersion] = useState(0);
 
+  // ── publish modal state ──
+  const [showPublishModal, setShowPublishModal] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [publishResult, setPublishResult] = useState<{ ok: boolean; message: string } | null>(null);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importJsonRef = useRef<HTMLInputElement>(null);
+  const partnerJsonRef = useRef<HTMLInputElement>(null);
   const dismissedClusters = useRef<Set<string>>(new Set());
 
   // ── trigger Vision AI whenever both file + URL are ready ──
@@ -304,6 +316,54 @@ export function IssueAnalysisTab() {
     },
     [importFromJson, toast]
   );
+
+  // ── Partner JSON upload ────────────────────────────────────────────────────
+  const handlePartnerJsonUpload = useCallback(
+    (file: File) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed: unknown = JSON.parse(e.target?.result as string);
+          const { valid, invalid } = validatePartnerLeads(parsed);
+          if (valid.length === 0 && invalid === 0) {
+            toast({ variant: "destructive", title: "Empty file", description: "No items found in the uploaded JSON." });
+            return;
+          }
+          if (valid.length > 0) {
+            addToStaging(valid);
+            toast({
+              title: `Staged ${valid.length} lead${valid.length !== 1 ? "s" : ""}`,
+              description: invalid > 0 ? `${invalid} item${invalid !== 1 ? "s" : ""} failed validation and were skipped.` : "All leads passed PartnerLead schema validation.",
+            });
+          } else {
+            toast({ variant: "destructive", title: "Validation failed", description: `All ${invalid} item${invalid !== 1 ? "s" : ""} failed PartnerLead schema validation. Check required fields.` });
+          }
+        } catch {
+          toast({ variant: "destructive", title: "Parse error", description: "File is not valid JSON." });
+        }
+        if (partnerJsonRef.current) partnerJsonRef.current.value = "";
+      };
+      reader.readAsText(file);
+    },
+    [validatePartnerLeads, addToStaging, toast]
+  );
+
+  // ── Publish confirmation handler ──────────────────────────────────────────
+  const handlePublishConfirm = useCallback(async () => {
+    setIsPublishing(true);
+    setPublishResult(null);
+    try {
+      const result = await publishStagedLeads();
+      setPublishResult(result);
+      if (result.ok) {
+        toast({ title: "Batch published", description: result.message });
+        setShowPublishModal(false);
+        setPublishResult(null);
+      }
+    } finally {
+      setIsPublishing(false);
+    }
+  }, [publishStagedLeads, toast]);
 
   const { appendDiagnostic } = useDiagnostics();
 
@@ -902,9 +962,11 @@ export function IssueAnalysisTab() {
           }}
         />
 
-        {/* ── Partner Feed Manifest ── */}
-        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4">
-          <div className="mb-3 flex items-center gap-2">
+        {/* ── Partner Feed ── */}
+        <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-4">
+
+          {/* Header */}
+          <div className="flex items-center gap-2">
             <div className="h-2 w-2 rounded-full bg-emerald-400" />
             <h3 className="text-sm font-semibold text-zinc-100">Partner Feed</h3>
             <span className="ml-auto rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-400 font-mono">
@@ -912,61 +974,250 @@ export function IssueAnalysisTab() {
             </span>
           </div>
 
-          <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+          {/* Published manifest stats */}
+          <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-md bg-zinc-800/70 p-2">
               <p className="text-lg font-bold text-emerald-400">{manifest.total_leads}</p>
-              <p className="text-[11px] text-zinc-500 mt-0.5">Total Leads</p>
+              <p className="text-[11px] text-zinc-500 mt-0.5">Published</p>
             </div>
             <div className="rounded-md bg-zinc-800/70 p-2">
               <p className="text-lg font-bold text-zinc-200">{manifest.batches.length}</p>
               <p className="text-[11px] text-zinc-500 mt-0.5">Batches</p>
             </div>
             <div className="rounded-md bg-zinc-800/70 p-2">
-              <p className="text-[11px] font-mono font-bold text-zinc-300 truncate pt-1">
-                {manifest.batches.length > 0
-                  ? manifest.batches[manifest.batches.length - 1].filename.replace(".json", "")
-                  : "—"}
+              <p className={`text-lg font-bold ${stagingLeads.length > 0 ? "text-amber-400" : "text-zinc-500"}`}>
+                {stagingLeads.length}
               </p>
-              <p className="text-[11px] text-zinc-500 mt-0.5">Last Batch</p>
+              <p className="text-[11px] text-zinc-500 mt-0.5">Staged</p>
             </div>
           </div>
 
-          <p className="mb-3 text-[11px] text-zinc-500 leading-relaxed">
-            Each compilation automatically downloads a ISO-8601 named batch file in the
-            PartnerLead format and pushes it to the API server's <code className="text-zinc-400">/leads/</code> folder.
-          </p>
+          {/* Staging Queue */}
+          <div className="rounded-md border border-zinc-700/70 bg-zinc-950/50 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold text-zinc-300">
+                Staging Queue
+                {stagingLeads.length > 0 && (
+                  <span className="ml-2 rounded-full bg-amber-900/60 px-1.5 py-0.5 text-[10px] text-amber-400">
+                    {stagingLeads.length}
+                  </span>
+                )}
+              </span>
+              {stagingLeads.length > 0 && (
+                <button
+                  onClick={clearStaging}
+                  className="text-[11px] text-zinc-600 hover:text-zinc-400 transition-colors"
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={exportManifest}
-              className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
+            {stagingLeads.length === 0 ? (
+              <p className="text-[11px] text-zinc-600 leading-relaxed">
+                No staged leads. Compile a batch or upload a PartnerLead JSON file below —
+                items will appear here before you publish.
+              </p>
+            ) : (
+              <div className="max-h-44 overflow-y-auto space-y-1 pr-1">
+                {stagingLeads.map((lead) => (
+                  <div
+                    key={lead.lead_id}
+                    className="flex items-center gap-2 rounded px-2 py-1.5 bg-zinc-900/60 hover:bg-zinc-900 transition-colors group"
+                  >
+                    <span className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-bold tracking-wide ${
+                      lead.signal_strength === "CRITICAL" ? "bg-red-900/60 text-red-400" :
+                      lead.signal_strength === "HIGH"     ? "bg-orange-900/60 text-orange-400" :
+                      lead.signal_strength === "MEDIUM"   ? "bg-yellow-900/60 text-yellow-400" :
+                                                            "bg-zinc-800 text-zinc-500"
+                    }`}>
+                      {lead.signal_strength}
+                    </span>
+                    <span className="font-mono text-[10px] text-zinc-500 shrink-0">{lead.lead_id}</span>
+                    <span className="text-[11px] text-zinc-400 truncate flex-1">{lead.need}</span>
+                    <button
+                      onClick={() => removeFromStaging(lead.lead_id)}
+                      className="shrink-0 text-zinc-700 hover:text-zinc-400 opacity-0 group-hover:opacity-100 transition-all"
+                      title="Remove from staging"
+                    >
+                      <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Publish button */}
+            {stagingLeads.length > 0 && (
+              <button
+                onClick={() => { setPublishResult(null); setShowPublishModal(true); }}
+                className="mt-3 w-full flex items-center justify-center gap-2 rounded-md bg-amber-600 hover:bg-amber-500 active:bg-amber-700 px-3 py-2 text-xs font-semibold text-white transition-colors"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+                Publish Staged Queue to GitHub ({stagingLeads.length} lead{stagingLeads.length !== 1 ? "s" : ""})
+              </button>
+            )}
+          </div>
+
+          {/* Manual JSON Upload Zone */}
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold text-zinc-400">Upload PartnerLead JSON</p>
+            <div
+              className="flex cursor-pointer items-center gap-3 rounded-md border border-dashed border-zinc-700 bg-zinc-950/40 px-3 py-3 hover:border-zinc-500 hover:bg-zinc-900/50 transition-colors"
+              onClick={() => partnerJsonRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const f = e.dataTransfer.files[0];
+                if (f) handlePartnerJsonUpload(f);
+              }}
             >
-              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              <svg className="h-4 w-4 shrink-0 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
-              manifest.json
-            </button>
-            <button
-              onClick={exportSkillMd}
-              className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
-            >
-              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-              </svg>
-              skill.md
-            </button>
-            <button
-              onClick={exportSchemaJson}
-              className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
-            >
-              <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
-              </svg>
-              schema.json
-            </button>
+              <div>
+                <p className="text-[11px] text-zinc-400">Drop a <code className="text-zinc-300">.json</code> file or click to browse</p>
+                <p className="text-[10px] text-zinc-600 mt-0.5">Validates against PartnerLead[] schema · duplicates skipped by lead_id</p>
+              </div>
+            </div>
+            <input
+              ref={partnerJsonRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handlePartnerJsonUpload(f);
+              }}
+            />
+          </div>
+
+          {/* Spec file downloads */}
+          <div>
+            <p className="mb-1.5 text-[11px] font-semibold text-zinc-400">Spec Files</p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={exportManifest}
+                className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                manifest.json
+              </button>
+              <button
+                onClick={exportSkillMd}
+                className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+                skill.md
+              </button>
+              <button
+                onClick={exportSchemaJson}
+                className="flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+                </svg>
+                schema.json
+              </button>
+            </div>
           </div>
         </div>
       </div>
+
+      {/* ── Publish Confirmation Modal ── */}
+      {showPublishModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget && !isPublishing) setShowPublishModal(false); }}
+        >
+          <div className="w-full max-w-md mx-4 rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl">
+            <div className="p-6">
+              <div className="flex items-start gap-3 mb-4">
+                <div className="shrink-0 flex h-9 w-9 items-center justify-center rounded-full bg-amber-900/40 border border-amber-700/50">
+                  <svg className="h-4 w-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-100">Publish to GitHub?</h3>
+                  <p className="mt-1 text-[12px] text-zinc-400 leading-relaxed">
+                    Are you sure you want to finalize these <span className="font-semibold text-zinc-200">{stagingLeads.length} lead{stagingLeads.length !== 1 ? "s" : ""}</span>,
+                    update the append-only manifest, and push this batch live to GitHub?
+                  </p>
+                </div>
+              </div>
+
+              <div className="mb-4 rounded-md border border-amber-800/50 bg-amber-950/30 px-3 py-2.5">
+                <p className="text-[11px] text-amber-400 leading-relaxed">
+                  <span className="font-semibold">This action is permanent.</span> Once pushed, the batch is
+                  recorded in the append-only manifest and appears in the live partner feed.
+                  Staged leads will be cleared after publishing.
+                </p>
+              </div>
+
+              {/* Staged lead preview */}
+              <div className="mb-4 rounded-md bg-zinc-800/50 px-3 py-2 max-h-28 overflow-y-auto">
+                {stagingLeads.slice(0, 5).map((l) => (
+                  <div key={l.lead_id} className="flex items-center gap-2 py-0.5">
+                    <span className={`shrink-0 text-[9px] font-bold px-1 rounded ${
+                      l.signal_strength === "CRITICAL" ? "text-red-400" :
+                      l.signal_strength === "HIGH"     ? "text-orange-400" :
+                      l.signal_strength === "MEDIUM"   ? "text-yellow-400" : "text-zinc-500"
+                    }`}>{l.signal_strength}</span>
+                    <span className="font-mono text-[10px] text-zinc-600">{l.lead_id}</span>
+                    <span className="text-[11px] text-zinc-400 truncate">{l.need}</span>
+                  </div>
+                ))}
+                {stagingLeads.length > 5 && (
+                  <p className="text-[10px] text-zinc-600 pt-1">…and {stagingLeads.length - 5} more</p>
+                )}
+              </div>
+
+              {/* Error state */}
+              {publishResult && !publishResult.ok && (
+                <div className="mb-4 rounded-md border border-red-800/50 bg-red-950/30 px-3 py-2">
+                  <p className="text-[11px] text-red-400">{publishResult.message}</p>
+                </div>
+              )}
+
+              <div className="flex gap-3 justify-end">
+                <button
+                  onClick={() => setShowPublishModal(false)}
+                  disabled={isPublishing}
+                  className="rounded-md border border-zinc-700 bg-zinc-800 px-4 py-2 text-xs text-zinc-300 hover:bg-zinc-700 disabled:opacity-40 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => void handlePublishConfirm()}
+                  disabled={isPublishing}
+                  className="flex items-center gap-2 rounded-md bg-amber-600 hover:bg-amber-500 disabled:bg-amber-900/50 disabled:text-amber-700 px-4 py-2 text-xs font-semibold text-white transition-colors"
+                >
+                  {isPublishing ? (
+                    <>
+                      <svg className="h-3.5 w-3.5 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                      </svg>
+                      Publishing…
+                    </>
+                  ) : (
+                    "Confirm & Publish"
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
