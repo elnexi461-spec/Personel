@@ -65,8 +65,8 @@
     },
     "partner_id": {
       "type": "string",
-      "const": "proxies.sx",
-      "description": "Partner identifier — always 'proxies.sx'."
+      "const": "elbadoo461@gmail.com",
+      "description": "Partner identifier — always 'elbadoo461@gmail.com'."
     }
   },
   "additionalProperties": false,
@@ -87,7 +87,7 @@
       "required": ["schema_version", "partner_id", "generated_at", "total_leads", "batches"],
       "properties": {
         "schema_version": { "type": "string", "const": "1.0" },
-        "partner_id":     { "type": "string", "const": "proxies.sx" },
+        "partner_id":     { "type": "string", "const": "elbadoo461@gmail.com" },
         "generated_at":   { "type": "string", "format": "date-time" },
         "total_leads":    { "type": "integer", "minimum": 0 },
         "batches":        { "type": "array", "items": { "$ref": "#/$defs/ManifestBatch" } }

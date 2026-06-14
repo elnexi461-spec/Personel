@@ -4,7 +4,7 @@ const HISTORY_KEY = "proxies-sx-compiled-history";
 const MANIFEST_KEY = "proxies-sx-manifest";
 
 // ── Partner Integration Constants ───────────────────────────────────────────
-export const PARTNER_ID = "proxies.sx" as const;
+export const PARTNER_ID = "elbadoo461@gmail.com" as const;
 
 export type SignalStrength = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
 
@@ -200,7 +200,7 @@ Leads represent proxy-service pain points captured from public forums and social
 | \`evidence_quote\` | string | Supporting technical notes or evidence |
 | \`contact.handle\` | string | Un-anonymized public forum handle |
 | \`contact.platform\` | string | Platform of the contact |
-| \`partner_id\` | const | Always \`"proxies.sx"\` |
+| \`partner_id\` | const | Always \`"elbadoo461@gmail.com"\` |
 
 ## Compliance
 - Only publicly-visible forum handles are collected — no private PII.
@@ -238,7 +238,7 @@ const SCHEMA_JSON = JSON.stringify({
       },
       additionalProperties: false,
     },
-    partner_id: { type: "string", const: "proxies.sx", description: "Always 'proxies.sx'." },
+    partner_id: { type: "string", const: "elbadoo461@gmail.com", description: "Always 'elbadoo461@gmail.com'." },
   },
   additionalProperties: false,
 }, null, 2);

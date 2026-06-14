@@ -22,7 +22,7 @@ Every object in a `/leads/*.json` batch file conforms to the `PartnerLead` schem
 | `evidence_quote` | `string` | Supporting evidence or direct technical notes from the source |
 | `contact.handle` | `string` | Un-anonymized public forum handle |
 | `contact.platform` | `string` | Platform of the contact |
-| `partner_id` | `const` | Always `"proxies.sx"` |
+| `partner_id` | `const` | Always `"elbadoo461@gmail.com"` |
 
 ---
 
@@ -52,7 +52,7 @@ Example: `2026-06-13T235959Z.json`
 `manifest.json` in the repository root is **auto-updated** on every compilation:
 
 - `schema_version` — always `"1.0"`
-- `partner_id` — always `"proxies.sx"`
+- `partner_id` — always `"elbadoo461@gmail.com"`
 - `generated_at` — ISO 8601 UTC of the last update
 - `total_leads` — running total across all batches
 - `batches[]` — array of batch metadata objects with `filename`, `lead_count`, and `sha256` checksum
