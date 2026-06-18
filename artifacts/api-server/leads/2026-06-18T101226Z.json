@@ -1,0 +1,114 @@
+[
+  {
+    "lead_id": "dd2821ea12e6d215",
+    "captured_at": "2026-06-17T19:17:53.143Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/ProxyUseCases/s/pVBEfU7V3s",
+    "signal_strength": "MEDIUM",
+    "need": "Free proxies are unreliable and often result in slow speeds or immediate blocking.",
+    "evidence_quote": "Vision AI parsed at 2024-09-16T20:17:00Z",
+    "contact": {
+      "handle": "u/Melbot_Studios",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "3ff0fdedd8458d5d",
+    "captured_at": "2026-06-17T19:19:11.922Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/PrivatePackets/s/addDR8okuE",
+    "signal_strength": "MEDIUM",
+    "need": "The user needs help choosing the right type of proxy for web scraping and avoiding IP blocking.",
+    "evidence_quote": "Vision AI parsed at 2023-12-01T20:18:00Z",
+    "contact": {
+      "handle": "u/eduhpmelo",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "c9b7e1699504e260",
+    "captured_at": "2026-06-18T08:09:54.497Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/scrapingtheweb/s/RD4xJ1tWos",
+    "signal_strength": "HIGH",
+    "need": "Web scraping blocked by Amazon due to IP reputation issues",
+    "evidence_quote": "Vision AI parsed at 2023-12-01T09:09:00Z",
+    "contact": {
+      "handle": "External-Wealth3756",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "03e2d1f7a0bd0c45",
+    "captured_at": "2026-06-18T08:19:54.979Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/scrapingtheweb/s/dgDuY4PPb3",
+    "signal_strength": "HIGH",
+    "need": "Getting blocked by target website after a few hundred requests using cheap datacenter IPs",
+    "evidence_quote": "Vision AI parsed at 2024-09-16T09:19:00Z",
+    "contact": {
+      "handle": "u/Arthur48X",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "59729adc350580be",
+    "captured_at": "2026-06-18T08:21:31.429Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/ComplexWebScraping/s/LgQmFOYacM",
+    "signal_strength": "MEDIUM",
+    "need": "Reliability of scraping APIs for production use",
+    "evidence_quote": "Vision AI parsed at 2024-09-16T09:21:00Z",
+    "contact": {
+      "handle": "Plenty-Explorer-9854",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "cbb282f84a31c3d3",
+    "captured_at": "2026-06-18T08:36:26.887Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/proxies/s/Ngm7pgmdYx",
+    "signal_strength": "LOW",
+    "need": "User seeking cheaper residential proxy options with reliable service",
+    "evidence_quote": "Vision AI parsed at 2023-12-29T09:35:00Z",
+    "contact": {
+      "handle": "Gold_Vehicle2643",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "bf6bbcd490eaf48f",
+    "captured_at": "2026-06-18T08:38:39.538Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/ProxyUseCases/s/Xmx76DzGcI",
+    "signal_strength": "LOW",
+    "need": "Choosing the right proxy type for Pinterest workflows",
+    "evidence_quote": "Vision AI parsed at 2024-08-27T09:37:00Z",
+    "contact": {
+      "handle": "appcyberyozh",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "16a044c8b5d6e6fa",
+    "captured_at": "2026-06-18T08:43:01.780Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/ProxyGuides/s/UkmE3ITv6F",
+    "signal_strength": "LOW",
+    "need": "User seeking affordable clean US Static ISP proxies for Tor that do not require ASN spoofing",
+    "evidence_quote": "Vision AI parsed at 2023-12-29T09:42:00Z",
+    "contact": {
+      "handle": "Johndavis70",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  }
+]
