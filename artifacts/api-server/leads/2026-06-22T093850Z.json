@@ -1,0 +1,128 @@
+[
+  {
+    "lead_id": "b7b518e142209264",
+    "captured_at": "2026-06-19T16:00:44.499Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/ProxyEngineering/s/aQfDT3be0t",
+    "signal_strength": "MEDIUM",
+    "need": "Need residential or mobile proxies with SOCKS5 protocol for account management",
+    "evidence_quote": "Vision AI parsed at 2023-12-01T16:59:00Z",
+    "contact": {
+      "handle": "u/Dolokidsa53567",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "3822d123ec0db691",
+    "captured_at": "2026-06-20T15:00:48.473Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/proxies/s/TeCLVedkN2",
+    "signal_strength": "HIGH",
+    "need": "Proxy IPs are being detected by third-party data sources",
+    "evidence_quote": "Vision AI parsed at 2023-12-13T16:00:00Z",
+    "contact": {
+      "handle": "Traditional-Elk-393",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "8a0a99e174d2a64b",
+    "captured_at": "2026-06-20T15:31:58.771Z",
+    "source": "BlackHatWorld",
+    "source_url": "https://www.blackhatworld.com/seo/about-proxy-providers.1825549/",
+    "signal_strength": "LOW",
+    "need": "Finding a reliable supplier of cheap and quality proxy products",
+    "evidence_quote": "Vision AI parsed at 2024-09-12T04:45:00Z",
+    "contact": {
+      "handle": "xalha",
+      "platform": "BlackHatWorld"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "cfe8753bf3652da4",
+    "captured_at": "2026-06-20T18:37:40.929Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/proxies/s/mCdFjtSoK0",
+    "signal_strength": "LOW",
+    "need": "seeking recommendations for best proxy providers by rank based on cleanliness and price",
+    "evidence_quote": "Vision AI parsed at 2024-09-16T19:33:00",
+    "contact": {
+      "handle": "u/Ark_Life_7",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "25d1866958a6b473",
+    "captured_at": "2026-06-21T19:54:30.822Z",
+    "source": "Reddit",
+    "source_url": "https://www.reddit.com/r/magicproxies/s/tOpe8kUviz",
+    "signal_strength": "LOW",
+    "need": "User is looking for a place to buy proxies",
+    "evidence_quote": "Vision AI parsed at 2023-12-01T20:53:00Z",
+    "contact": {
+      "handle": "CaterpillarCute6847",
+      "platform": "Reddit"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "6e346b651f0a9b02",
+    "captured_at": "2026-06-22T09:11:29.929Z",
+    "source": "GitHub",
+    "source_url": "https://github.com/BrendanK17/parkrun-tourist-suggester/issues/1",
+    "signal_strength": "HIGH",
+    "need": "Experiencing 405 errors after 15-20 requests while scraping parkrun results JSON feeds",
+    "evidence_quote": "Vision AI parsed at 2024-09-16T10:10:00",
+    "contact": {
+      "handle": "adjenk",
+      "platform": "GitHub"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "2d74ab17bf68f4c3",
+    "captured_at": "2026-06-22T09:15:39.973Z",
+    "source": "GitHub",
+    "source_url": "https://github.com/user6048/Ivelt-MCP-Server/issues/1",
+    "signal_strength": "HIGH",
+    "need": "HTTP 403 Forbidden error when making requests to ivelt.com through Cloudflare",
+    "evidence_quote": "Vision AI parsed at 2024-08-16T10:14:00Z",
+    "contact": {
+      "handle": "Nexacore-s",
+      "platform": "GitHub"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "06887a309cc212a6",
+    "captured_at": "2026-06-22T09:28:20.886Z",
+    "source": "GitHub",
+    "source_url": "https://github.com/sdqy34/selenium-proxy-rotations/issues/1",
+    "signal_strength": "HIGH",
+    "need": "Frequent 403 errors, CAPTCHAs, and IP rate limiting when using simple proxy rotation.",
+    "evidence_quote": "Vision AI parsed at 2024-08-29T10:27:00Z",
+    "contact": {
+      "handle": "peipeiwei303-netizen",
+      "platform": "GitHub"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  },
+  {
+    "lead_id": "6637894f6b47e592",
+    "captured_at": "2026-06-22T09:38:00.253Z",
+    "source": "GitHub",
+    "source_url": "https://github.com/Sachinchaurasiya360/InternHack/issues/2499",
+    "signal_strength": "HIGH",
+    "need": "Authentication rate limiting bypass vulnerability allows credential stuffing attacks",
+    "evidence_quote": "Vision AI parsed at 2024-09-13T10:36:00Z",
+    "contact": {
+      "handle": "ManoharKonala",
+      "platform": "GitHub"
+    },
+    "partner_id": "elbadoo461@gmail.com"
+  }
+]
